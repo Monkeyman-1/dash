@@ -14,7 +14,6 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.graphics.PixelFormat;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -29,10 +28,7 @@ import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.provider.Settings;
-import android.view.Surface;
-import android.view.Gravity;
 import android.view.WindowManager;
-import android.widget.FrameLayout;
 import android.widget.Toast;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -46,7 +42,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     private static final int[] REDLINES = {4500, 5000, 5500, 6000, 6500, 7000, 7500, 8000};
     private static final int[] ALERTS_MPH = {0, 20, 30, 40, 50, 60, 70};
     private static final int[] ALERTS_KMH = {0, 30, 50, 60, 80, 90, 100, 110, 120, 130};
-    private static final float KNOCK_G = 2.0f;
 
     private final Handler handler = new Handler();
     private final SimpleDateFormat time = new SimpleDateFormat("HH:mm", Locale.UK);
@@ -58,7 +53,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     private Trip demoTrip = new Trip();
     private SharedPreferences prefs;
     private DashView view;
-    private DashCam cam;
     private Player player;
     private Updater updater;
     private Wifi wifi;
@@ -67,8 +61,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     private LocationManager gps;
     private ToneGenerator tone;
     private Location fix;
-    private long fixAt, last, demoStart, resetBy, clearBy, savedAt, hotBeepAt, bumpAt;
-    private boolean recording, wasSpeeding, portrait, visible;
+    private long fixAt, last, demoStart, resetBy, clearBy, savedAt, hotBeepAt;
+    private boolean wasSpeeding, portrait, visible;
 
     private final BroadcastReceiver power = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
@@ -90,12 +84,10 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         m.night = prefs.getBoolean("night", false);
         m.redline = prefs.getInt("redline", 5500);
         m.alertAt = prefs.getInt("alert", 0);
-        m.camSound = prefs.getBoolean("camSound", false);
         portrait = prefs.getBoolean("portrait", false);
         trip.km = prefs.getFloat("tripKm", 0);
         trip.movingSec = prefs.getFloat("tripSec", 0);
         trip.maxKmh = prefs.getFloat("tripMax", 0);
-        cam = new DashCam(this);
         player = Player.get(this);
         updater = new Updater(this);
         wifi = new Wifi(this);
@@ -104,15 +96,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         } catch (PackageManager.NameNotFoundException e) {
             m.version = "";
         }
-        Preview preview = new Preview(this);
-        preview.getHolder().setFormat(PixelFormat.OPAQUE);
-        preview.getHolder().addCallback(cam);
         view = new DashView(this, this);
-        FrameLayout f = new FrameLayout(this);
-        f.addView(preview, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER));
-        f.addView(view);
-        setContentView(f);
+        setContentView(view);
         sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
         gps = (LocationManager) getSystemService(LOCATION_SERVICE);
         turn();
@@ -136,7 +121,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         demoStart = Car.now();
         last = 0;
         connect();
-        camera();
         findSongs();
         handler.post(this);
     }
@@ -151,8 +135,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         wifi.stop();
         handler.removeCallbacks(this);
         saveTrip();
-        recording = false;
-        camera();
         if (link != null) link.end();
         link = null;
         gps.removeUpdates(this);
@@ -161,11 +143,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         if (tone != null) tone.release();
         tone = null;
         super.onStop();
-    }
-
-    @Override protected void onDestroy() {
-        cam.end();
-        super.onDestroy();
     }
 
     @Override protected void onNewIntent(Intent i) {
@@ -198,7 +175,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     private void go(int page) {
         m.page = page;
         resetBy = clearBy = 0;
-        camera();
     }
 
     private void findSongs() {
@@ -218,17 +194,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         if (a == null || m.demo || !visible) return;
         link = new ObdLink(a, car);
         link.start();
-    }
-
-    private void camera() {
-        int d = 0;
-        switch (getWindowManager().getDefaultDisplay().getRotation()) {
-            case Surface.ROTATION_90: d = 90; break;
-            case Surface.ROTATION_180: d = 180; break;
-            case Surface.ROTATION_270: d = 270; break;
-            default:
-        }
-        cam.set(visible && m.page == Model.CAM, visible && recording, m.camSound, d);
     }
 
     private void turn() {
@@ -272,9 +237,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         m.songLen = player.length();
         m.playing = player.playing;
         m.shuffle = player.shuffle;
-        m.camOpen = cam.open;
-        m.recording = cam.recording;
-        m.camState = cam.state;
         m.plug = prefs.getString("plugName", "Choose");
         if (wifi.tick(now)) updater.connected(now);
         updater.tick(now);
@@ -328,7 +290,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     private void beep(int t) { if (tone != null) tone.startTone(t, 400); }
 
     @Override public void tap(int id) {
-        if (id < 7) {
+        if (id < DashView.PAGES) {
             go(id);
             return;
         }
@@ -363,10 +325,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
                     }
                 }
                 break;
-            case DashView.REC:
-                recording = !cam.recording;
-                camera();
-                break;
             case DashView.PREV: player.back(); break;
             case DashView.PLAY: player.toggle(); break;
             case DashView.NEXT: player.next(); break;
@@ -396,11 +354,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
                 portrait = !portrait;
                 e.putBoolean("portrait", portrait).apply();
                 turn();
-                break;
-            case DashView.SOUND:
-                m.camSound = !m.camSound;
-                e.putBoolean("camSound", m.camSound).apply();
-                camera();
                 break;
             case DashView.APPS: pickApp(); break;
             case DashView.UPDATE: update(); break;
@@ -498,11 +451,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
 
     @Override public void onSensorChanged(SensorEvent e) {
         g.sample(e.values[0], e.values[1], e.values[2]);
-        long now = Car.now();
-        if (g.zeroed && g.impact > KNOCK_G && now - bumpAt > 5000) {
-            bumpAt = now;
-            cam.bump();
-        }
     }
 
     @Override public void onAccuracyChanged(Sensor s, int a) { }
@@ -517,9 +465,4 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     @Override public void onProviderEnabled(String p) { }
 
     @Override public void onProviderDisabled(String p) { }
-
-    @Override public void onConfigurationChanged(android.content.res.Configuration c) {
-        super.onConfigurationChanged(c);
-        camera();
-    }
 }

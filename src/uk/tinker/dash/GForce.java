@@ -8,7 +8,7 @@ final class GForce {
     private int settle;
     /** Positive when speeding up, and when turning right. */
     float forward, right;
-    float peak, impact;
+    float peak;
     boolean zeroed;
 
     void zero() {
@@ -41,7 +41,6 @@ final class GForce {
         fx /= n; fy /= n; fz /= n;
         float rx = fy * uz - fz * uy, ry = fz * ux - fx * uz, rz = fx * uy - fy * ux;
         float f = (ax * fx + ay * fy + az * fz) / G, r = (ax * rx + ay * ry + az * rz) / G;
-        impact = (float) Math.sqrt(ax * ax + ay * ay + az * az) / G;
         forward += (f - forward) * 0.15f;
         right += (r - right) * 0.15f;
         peak = Math.max(peak, (float) Math.sqrt(forward * forward + right * right));

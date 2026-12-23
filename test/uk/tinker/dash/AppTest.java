@@ -20,15 +20,15 @@ public class AppTest {
         ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class);
         MainActivity a = c.create().start().resume().visible().get();
         a.run();
-        View v = ((ViewGroup) ((ViewGroup) a.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(1);
+        View v = ((ViewGroup) a.findViewById(android.R.id.content)).getChildAt(0);
         v.layout(0, 0, 800, 480);
         for (int demo = 0; demo < 2; demo++) {
-            for (int page = 0; page < 7; page++) {
+            for (int page = 0; page < DashView.PAGES; page++) {
                 a.tap(page);
                 a.run();
                 v.draw(new Canvas(Bitmap.createBitmap(800, 480, Bitmap.Config.ARGB_8888)));
             }
-            for (int id = 20; id < 52; id++) {
+            for (int id = 20; id <= DashView.HOME; id++) {
                 if (id == DashView.DEMO) continue;
                 a.tap(id);
                 a.run();
@@ -48,17 +48,6 @@ public class AppTest {
         c.start().resume();
         a.run();
         c.pause().stop().destroy();
-    }
-
-    @Test public void previewKeepsItsShape() {
-        Preview p = new Preview(RuntimeEnvironment.application);
-        int[][] screens = {{800, 480, 640, 480}, {480, 800, 480, 640}, {500, 480, 500, 375}};
-        for (int[] s : screens) {
-            p.measure(View.MeasureSpec.makeMeasureSpec(s[0], View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(s[1], View.MeasureSpec.EXACTLY));
-            assertEquals(s[2], p.getMeasuredWidth());
-            assertEquals(s[3], p.getMeasuredHeight());
-        }
     }
 
     @Test public void musicServiceStarts() {

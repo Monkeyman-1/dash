@@ -13,13 +13,12 @@ import android.view.View;
 final class DashView extends View {
     interface Actions { void tap(int id); }
 
-    static final int NAV = 0, TRIP_RESET = 20, G_ZERO = 21, CODES_READ = 22, CODES_CLEAR = 23, REC = 24,
-            PREV = 30, PLAY = 31, NEXT = 32, SHUFFLE = 33, SONGS = 34,
-            PLUG = 40, DEMO = 41, UNITS = 42, REDLINE = 43, ALERT = 44, NIGHT = 45, MOUNT = 46, SOUND = 47, APPS = 48, UPDATE = 49, WIFI = 50, HOME = 51;
+    static final int NAV = 0, PAGES = 6, TRIP_RESET = 20, G_ZERO = 21, CODES_READ = 22, CODES_CLEAR = 23, PREV = 30, PLAY = 31, NEXT = 32, SHUFFLE = 33, SONGS = 34,
+            PLUG = 40, DEMO = 41, UNITS = 42, REDLINE = 43, ALERT = 44, NIGHT = 45, MOUNT = 46, APPS = 47, UPDATE = 48, WIFI = 49, HOME = 50;
 
     private static final int BG = 0xFF050908, PANEL = 0xFF0C1615, GHOST = 0xFF0D1F1D, GLOW = 0xFF86F5DC,
             TEXT = 0xFFE6F4F0, DIM = 0xFF83A8A1, AMBER = 0xFFFFB21A, RED = 0xFFFF5145;
-    private static final String[] TABS = {"DRIVE", "MUSIC", "G", "TRIP", "CODES", "CAM", "MENU"};
+    private static final String[] TABS = {"DRIVE", "MUSIC", "G", "TRIP", "CODES", "MENU"};
     // Which of the seven bars are lit for each digit, from the top bar clockwise, middle last.
     private static final int[] DIGITS = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
 
@@ -57,14 +56,13 @@ final class DashView extends View {
         hits = 0;
         c.save();
         c.scale(unit, unit);
-        if (m.page != Model.CAM) c.drawColor(BG);
+        c.drawColor(BG);
         switch (m.page) {
             case Model.DRIVE: drive(c, wide); break;
             case Model.MUSIC: music(c, wide); break;
             case Model.GFORCE: gforce(c, wide); break;
             case Model.TRIP: trip(c, wide); break;
             case Model.CODES: codes(c, wide); break;
-            case Model.CAM: cam(c); break;
             default: menu(c, wide);
         }
         status(c);
@@ -138,18 +136,9 @@ final class DashView extends View {
     }
 
     private void status(Canvas c) {
-        if (m.page == Model.CAM) {
-            p.setColor(0xB0050908);
-            c.drawRect(0, 0, W, 38, p);
-        }
         text(c, m.clock, 16, 28, 23, TEXT, Paint.Align.LEFT, bold);
         String s = m.demo ? "DEMO, NOT REAL READINGS" : "PLUG: " + m.link;
         text(c, s, W - 16, 27, 18, m.demo ? AMBER : m.link.equals("OBD2") ? GLOW : DIM, Paint.Align.RIGHT, plain);
-        if (m.recording) {
-            p.setColor(RED);
-            c.drawCircle(98, 20, 7, p);
-            text(c, "REC", 110, 27, 18, RED, Paint.Align.LEFT, bold);
-        }
     }
 
     private void nav(Canvas c) {
@@ -387,19 +376,12 @@ final class DashView extends View {
         button(c, CODES_CLEAR, m.clearArmed ? "TAP AGAIN TO CLEAR" : "CLEAR CODES", 28 + w, y, w, 66, false);
     }
 
-    private void cam(Canvas c) {
-        if (!m.camOpen) c.drawColor(BG);
-        p.setColor(0xB0050908);
-        c.drawRect(0, H - 60 - 90, W, H - 60, p);
-        fit(c, m.camState, 16, H - 60 - 38, 22, 15, W - 250, TEXT, Paint.Align.LEFT, plain);
-        button(c, REC, m.recording ? "STOP" : "RECORD", W - 216, H - 60 - 78, 200, 66, !m.recording);
-    }
-
     private void menu(Canvas c, boolean wide) {
         int cols = wide ? 4 : 2, rows = wide ? 3 : 6;
         float top = 50, w = (W - 32 - 10 * (cols - 1)) / cols, h = (H - 72 - top - 10 * (rows - 1)) / rows;
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 11; i++) {
             float x = 16 + i % cols * (w + 10), y = top + i / cols * (h + 10);
+            float bw = i == 10 ? w * 2 + 10 : w;  // the last tile fills the row
             String a, b;
             switch (i) {
                 case 0: a = "OBD2 PLUG"; b = m.plug; break;
@@ -409,16 +391,15 @@ final class DashView extends View {
                 case 4: a = "SPEED ALERT"; b = m.alertAt == 0 ? "Off" : m.alertAt + (m.mph ? " mph" : " km/h"); break;
                 case 5: a = "SCREEN"; b = m.night ? "Night" : "Day"; break;
                 case 6: a = "PHONE MOUNT"; b = m.mount; break;
-                case 7: a = "CAMERA SOUND"; b = m.camSound ? "On" : "Off"; break;
-                case 8: a = "OTHER APPS"; b = "Open"; break;
-                case 9: a = "UPDATE, NOW " + m.version; b = m.update; break;
-                case 10: a = "WI-FI"; b = m.wifi; break;
+                case 7: a = "OTHER APPS"; b = "Open"; break;
+                case 8: a = "UPDATE, NOW " + m.version; b = m.update; break;
+                case 9: a = "WI-FI"; b = m.wifi; break;
                 default: a = "START-UP SCREEN"; b = m.home ? "Dash" : "Set to Dash";
             }
-            box(c, x, y, w, h, pressed == PLUG + i ? 0xFF24413D : 0xFF152927);
-            fit(c, a, x + 14, y + 30, 17, 13, w - 24, DIM, Paint.Align.LEFT, plain);
-            fit(c, b, x + 14, y + h - 20, 32, 16, w - 24, (i == 9 && m.updateReady) || (i == 11 && !m.home) ? AMBER : TEXT, Paint.Align.LEFT, bold);
-            hit(PLUG + i, x, y, w, h);
+            box(c, x, y, bw, h, pressed == PLUG + i ? 0xFF24413D : 0xFF152927);
+            fit(c, a, x + 14, y + 30, 17, 13, bw - 24, DIM, Paint.Align.LEFT, plain);
+            fit(c, b, x + 14, y + h - 20, 32, 16, bw - 24, (i == 8 && m.updateReady) || (i == 10 && !m.home) ? AMBER : TEXT, Paint.Align.LEFT, bold);
+            hit(PLUG + i, x, y, bw, h);
         }
     }
 

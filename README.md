@@ -11,5 +11,4 @@ Car dashboard and home screen for a Vodafone Smart First 6 (Android 4.4.2). Pack
 - `Obd`, `Elm`, `Car`, `Trip`, `GForce`, `Model` and `Demo` are plain Java. The rest is Android.
 - Set up for a 2001 Ford Fiesta Flight, expected to use SAE J1850 PWM (ELM protocol 1).
 - Needs a Bluetooth Classic ELM327 plug that supports J1850 PWM. Bluetooth LE only and Wi-Fi plugs won't connect.
-- Dash cam clips: `Android/data/uk.tinker.dash/files/clips`, on the memory card if there is one. `kept_` clips had a knock over 2 g and are never deleted automatically.
 - Warning limits for coolant and battery in `Model` suit a Mk5 Fiesta but are not Ford's own figures.
