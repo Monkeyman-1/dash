@@ -98,7 +98,7 @@ public class UpdaterTest {
     }
 
     @Test public void readsEveryRoot() throws Exception {
-        javax.net.ssl.X509TrustManager t = (javax.net.ssl.X509TrustManager) Updater.trust(
+        javax.net.ssl.X509TrustManager t = (javax.net.ssl.X509TrustManager) Net.trust(
                 new FileInputStream(System.getProperty("roots"))).getTrustManagers()[0];
         assertEquals(Integer.getInteger("count").intValue(), t.getAcceptedIssuers().length);
     }

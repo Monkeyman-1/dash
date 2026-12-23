@@ -5,7 +5,7 @@ import java.util.List;
 
 /** Everything one screen refresh needs. Plain Java. NaN means "not known". */
 final class Model {
-    static final int DRIVE = 0, MUSIC = 1, GFORCE = 2, TRIP = 3, CODES = 4, MENU = 5;
+    static final int RADIO = 0, MUSIC = 1, DRIVE = 2, GFORCE = 3, TRIP = 4, CODES = 5, MENU = 6;
     int page;
     boolean demo, mph = true, night;
     float kmh = Float.NaN, rpm = Float.NaN, coolant = Float.NaN, volts = Float.NaN, load = Float.NaN,
@@ -24,7 +24,11 @@ final class Model {
     String plug = "", mount = "";
     String update = "", version = "";
     boolean updateReady, home;
-    String wifi = "";
+    String wifi = "", phone = "";
+    String station = "", radioState = "";
+    String[] stations = {};
+    int preset = -1;
+    boolean radioOn, fm;
 
     float speed(float k) { return mph ? k * 0.621371f : k; }
 

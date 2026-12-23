@@ -84,7 +84,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     void play(int i) {
         if (songs.isEmpty()) return;
         at = (i + songs.size()) % songs.size();
-        prefs.edit().putLong("song", current().id).apply();
+        prefs.edit().putLong("song", current().id).putBoolean("radioLast", false).apply();
+        Radio.get(app).stop();
         release();
         if (audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
                 != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
@@ -115,8 +116,10 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     }
 
     private void start() {
+        Radio.get(app).stop();
         if (audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
                 != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return;
+        prefs.edit().putBoolean("radioLast", false).apply();
         mp.setVolume(1, 1);
         mp.start();
         playing = true;
@@ -127,8 +130,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         resume = false;
         if (mp != null && ready && mp.isPlaying()) mp.pause();
         else if (mp != null && !ready) release();
+        if (playing) app.stopService(new Intent(app, MusicService.class));
         playing = false;
-        app.stopService(new Intent(app, MusicService.class));
     }
 
     void next() { play(shuffle && songs.size() > 1 ? at + 1 + random.nextInt(songs.size() - 1) : at + 1); }

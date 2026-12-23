@@ -14,13 +14,16 @@ import android.os.IBinder;
 public final class MusicService extends Service {
     // Bluetooth dropped or the lead was pulled out: pause rather than blare from the phone's own speaker.
     private final BroadcastReceiver unplugged = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { Player.get(c).pause(); }
+        @Override public void onReceive(Context c, Intent i) {
+            Player.get(c).pause();
+            Radio.get(c).stop();
+        }
     };
 
     @Override public void onCreate() {
         registerReceiver(unplugged, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         startForeground(1, new Notification.Builder(this).setSmallIcon(R.drawable.icon)
-                .setContentTitle("Dash").setContentText("Playing music")
+                .setContentTitle("Dash").setContentText("Playing")
                 .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), 0)).build());
     }
 

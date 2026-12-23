@@ -14,8 +14,15 @@ import org.robolectric.annotation.Config;
 
 /** Runs the app against the real Android 4.4 framework code. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 19, manifest = Config.NONE)
+@Config(sdk = 19, manifest = Config.NONE, shadows = AppTest.Audio.class)
 public class AppTest {
+    /** The test library has no media buttons. */
+    @org.robolectric.annotation.Implements(android.media.AudioManager.class)
+    public static class Audio extends org.robolectric.shadows.ShadowAudioManager {
+        @org.robolectric.annotation.Implementation
+        public void registerMediaButtonEventReceiver(android.content.ComponentName c) { }
+    }
+
     @Test public void startsTapsEverythingAndStops() {
         ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class);
         MainActivity a = c.create().start().resume().visible().get();
@@ -28,7 +35,7 @@ public class AppTest {
                 a.run();
                 v.draw(new Canvas(Bitmap.createBitmap(800, 480, Bitmap.Config.ARGB_8888)));
             }
-            for (int id = 20; id <= DashView.HOME; id++) {
+            for (int id = 20; id <= DashView.FM; id++) {
                 if (id == DashView.DEMO) continue;
                 a.tap(id);
                 a.run();

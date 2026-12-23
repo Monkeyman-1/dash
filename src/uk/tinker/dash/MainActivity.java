@@ -29,6 +29,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.provider.Settings;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
 import android.widget.Toast;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -56,12 +58,17 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     private Player player;
     private Updater updater;
     private Wifi wifi;
+    private PhoneLink phone;
+    private Radio radio;
+    private Intent fmApp;
+    private boolean wasOnline, busy;
+    private long touchedAt;
     private ObdLink link;
     private SensorManager sensors;
     private LocationManager gps;
     private ToneGenerator tone;
     private Location fix;
-    private long fixAt, last, demoStart, resetBy, clearBy, savedAt, hotBeepAt;
+    private long onlineAt, fixAt, last, demoStart, resetBy, clearBy, savedAt, hotBeepAt;
     private boolean wasSpeeding, portrait, visible;
 
     private final BroadcastReceiver power = new BroadcastReceiver() {
@@ -91,6 +98,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         player = Player.get(this);
         updater = new Updater(this);
         wifi = new Wifi(this);
+        phone = new PhoneLink(this);
+        radio = Radio.get(this);
         try {
             m.version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (PackageManager.NameNotFoundException e) {
@@ -118,6 +127,10 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
             tone = null;  // no beeps, but the colours still warn
         }
         wifi.start();
+        phone.start();
+        fmApp = findFm();
+        wasOnline = false;
+        touchedAt = Car.now();
         demoStart = Car.now();
         last = 0;
         connect();
@@ -128,11 +141,20 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     @Override protected void onResume() {
         super.onResume();
         m.home = isHome();
+        busy = false;
     }
+
+    @Override protected void onPause() {
+        busy = true;
+        super.onPause();
+    }
+
+    @Override public void onUserInteraction() { touchedAt = Car.now(); }
 
     @Override protected void onStop() {
         visible = false;
         wifi.stop();
+        phone.stop();
         handler.removeCallbacks(this);
         saveTrip();
         if (link != null) link.end();
@@ -147,11 +169,11 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        go(Model.DRIVE);
+        go(Model.RADIO);
     }
 
     @Override public void onBackPressed() {
-        if (m.page != Model.DRIVE) go(Model.DRIVE);
+        if (m.page != Model.RADIO) go(Model.RADIO);
         else if (!isHome()) super.onBackPressed();
     }
 
@@ -238,9 +260,24 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         m.playing = player.playing;
         m.shuffle = player.shuffle;
         m.plug = prefs.getString("plugName", "Choose");
-        if (wifi.tick(now)) updater.connected(now);
+        wifi.tick(now);
+        if (now - onlineAt > 2000) {
+            onlineAt = now;
+            boolean online = Net.online(this);
+            if (online && !wasOnline) updater.connected(now);
+            wasOnline = online;
+        }
+        phone.tick(now, wasOnline);
         updater.tick(now);
+        offerUpdate(now);
         m.wifi = wifi.state;
+        m.phone = phone.state;
+        m.station = radio.current().name;
+        m.radioState = radio.state;
+        m.radioOn = radio.on;
+        m.preset = radio.preset();
+        m.fm = fmApp != null;
+        if (m.stations.length == 0) nameStations();
         m.update = updater.state;
         m.updateReady = updater.ready();
         m.mount = portrait ? "Upright" : "Sideways";
@@ -290,6 +327,12 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     private void beep(int t) { if (tone != null) tone.startTone(t, 400); }
 
     @Override public void tap(int id) {
+        if (id >= DashView.PRESET && id < DashView.PRESET + Radio.PRESETS) {
+            int i = id - DashView.PRESET;
+            if (radio.on && radio.preset() == i) radio.stop();
+            else radio.play(radio.stations.get(i));
+            return;
+        }
         if (id < DashView.PAGES) {
             go(id);
             return;
@@ -359,8 +402,112 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
             case DashView.UPDATE: update(); break;
             case DashView.WIFI: startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)); break;
             case DashView.HOME: chooseHome(); break;
+            case DashView.PHONE: pickPhone(); break;
+            case DashView.RADIO_PLAY: radio.toggle(); break;
+            case DashView.FIND: findStation(); break;
+            case DashView.FM: openFm(); break;
             default:
         }
+    }
+
+    private void nameStations() {
+        String[] n = new String[radio.stations.size()];
+        for (int i = 0; i < n.length; i++) n[i] = radio.stations.get(i).name;
+        m.stations = n;
+    }
+
+    /** Brings Android's install question up by itself, once for each version, when nobody is using the phone. */
+    private void offerUpdate(long now) {
+        if (!updater.ready() || busy || radio.on || player.playing || now - touchedAt < 15000 || moving(now)) return;
+        if (updater.waiting().equals(prefs.getString("offered", ""))) return;
+        prefs.edit().putString("offered", updater.waiting()).apply();
+        startActivity(updater.install());
+    }
+
+    private boolean moving(long now) {
+        return car.get(Obd.SPEED) > 0 || (fix != null && now - fixAt < 5000 && fix.getSpeed() > 1.5f);
+    }
+
+    /** Only the maker's own app can work the FM tuner. It needs a lead in the headphone socket as its aerial. */
+    private Intent findFm() {
+        Intent i = new Intent(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .setComponent(new ComponentName("com.mediatek.FMRadio", "com.mediatek.FMRadio.FMRadioActivity"));
+        return getPackageManager().resolveActivity(i, 0) == null ? null : i;
+    }
+
+    private void openFm() {
+        if (fmApp == null) return;
+        radio.stop();
+        player.pause();
+        try {
+            startActivity(fmApp);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "FM Radio would not open", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void findStation() {
+        final EditText box = new EditText(this);
+        box.setHint("Station name");
+        box.setSingleLine();
+        box.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        final AlertDialog d = new AlertDialog.Builder(this).setTitle("Find a station").setView(box)
+                .setPositiveButton("Search", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface x, int i) {
+                        String q = box.getText().toString().trim();
+                        if (q.length() > 0) search(q);
+                    }
+                }).setNegativeButton("Cancel", null).create();
+        d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        d.show();
+    }
+
+    private void search(final String q) {
+        Toast.makeText(this, "Searching…", Toast.LENGTH_SHORT).show();
+        new AsyncTask<Void, Void, List<Radio.Station>>() {
+            @Override protected List<Radio.Station> doInBackground(Void... v) { return Radio.search(getApplicationContext(), q); }
+
+            @Override protected void onPostExecute(List<Radio.Station> s) {
+                if (!visible) return;
+                if (s == null) Toast.makeText(MainActivity.this, "Can't reach the station list", Toast.LENGTH_LONG).show();
+                else if (s.isEmpty()) Toast.makeText(MainActivity.this, "Nothing found that this phone can play", Toast.LENGTH_LONG).show();
+                else pickStation(s);
+            }
+        }.execute();
+    }
+
+    private void pickStation(final List<Radio.Station> found) {
+        String[] names = new String[found.size()];
+        for (int i = 0; i < names.length; i++) names[i] = found.get(i).name;
+        new AlertDialog.Builder(this).setTitle("Play").setItems(names, new DialogInterface.OnClickListener() {
+            @Override public void onClick(DialogInterface d, int i) {
+                radio.play(found.get(i));
+                if (radio.preset() < 0) keepStation(found.get(i));
+            }
+        }).show();
+    }
+
+    private void keepStation(final Radio.Station s) {
+        new AlertDialog.Builder(this).setTitle("Swap a button for " + s.name + "?")
+                .setItems(m.stations, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int i) {
+                        radio.save(i, s);
+                        nameStations();
+                    }
+                }).setNegativeButton("Just play it", null).show();
+    }
+
+    private void pickPhone() {
+        final List<BluetoothDevice> found = phone.phones();
+        String[] names = new String[found.size() + 1];
+        for (int i = 0; i < found.size(); i++) names[i] = PhoneLink.name(found.get(i));
+        names[found.size()] = "Pair a phone…";
+        new AlertDialog.Builder(this).setTitle("Get online through").setItems(names, new DialogInterface.OnClickListener() {
+            @Override public void onClick(DialogInterface d, int i) {
+                if (i == found.size()) startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+                else phone.use(found.get(i));
+            }
+        }).show();
     }
 
     private void update() {
