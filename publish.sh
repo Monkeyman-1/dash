@@ -10,7 +10,7 @@ got=$(apksigner verify --print-certs dash.apk 2>/dev/null | sed -n 's/.*SHA-256 
 [ "$got" = 07a3a9330119bb1b608610b2ab5d4f19de13195ace94ad40cae94048870867b0 ] || { echo "Wrong signing key"; exit 1; }
 rm -rf build/updates
 git worktree prune
-if git fetch -q origin updates; then git worktree add -q -B updates build/updates origin/updates
+if git fetch -q origin +refs/heads/updates:refs/remotes/origin/updates; then git worktree add -q -B updates build/updates origin/updates
 else git worktree add -q --orphan -b updates build/updates; fi
 cd build/updates
 if [ -f version.json ]; then
