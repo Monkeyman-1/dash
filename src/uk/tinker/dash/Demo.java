@@ -38,14 +38,6 @@ final class Demo {
         m.volts = 14.1f + (float) Math.sin(t / 3) * 0.08f;
         m.fuel = 62;
         m.intake = 21;
-        m.heading = (float) (t * 3 % 360);
-        m.altitude = 74;
-        m.gpsAccuracy = 5;
-        m.gForward = accel;
-        m.gRight = v < 5 ? 0 : (float) Math.sin(t / 2.3) * 0.28f;
-        m.gPeak = 0.34f;
-        m.gReady = true;
-        m.source = "DEMO";
         m.link = "DEMO";
         m.stored = read && !cleared ? Arrays.asList("P0420", "P0301") : Collections.<String>emptyList();
         m.pending = read && !cleared ? Arrays.asList("P0171") : Collections.<String>emptyList();

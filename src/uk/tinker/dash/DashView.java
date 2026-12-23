@@ -7,36 +7,57 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.view.MotionEvent;
 import android.view.View;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
-/** Draws every screen. Black, white and one strong colour, because this old screen washes out subtle shades at an angle. */
+/**
+ * Draws every screen. This phone's screen washes out subtle shades when seen from the side, so things to read or
+ * press are dark on cream cards, and the cards sit on plain black.
+ */
 final class DashView extends View {
     interface Actions { void tap(int id); }
 
-    static final int NAV = 0, PAGES = 7, TRIP_RESET = 20, G_ZERO = 21, CODES_READ = 22, CODES_CLEAR = 23, PREV = 30, PLAY = 31, NEXT = 32, SHUFFLE = 33, SONGS = 34,
-            PLUG = 40, DEMO = 41, UNITS = 42, REDLINE = 43, ALERT = 44, NIGHT = 45, MOUNT = 46, APPS = 47, UPDATE = 48, WIFI = 49, PHONE = 50, HOME = 51, PRESET = 60, RADIO_PLAY = 70, FIND = 71, FM = 72, SHIFT = 52;
+    static final int NAV = 0, TABS = 5;
+    static final int CODES_READ = 22, CODES_CLEAR = 23, OLDER = 25, NEWER = 26, MAP = 27, DELETE = 28, RESCAN = 29,
+            PREV = 30, PLAY = 31, NEXT = 32, SHUFFLE = 33, SONGS = 34,
+            PLUG = 40, DEMO = 41, UNITS = 42, REDLINE = 43, ALERT = 44, NIGHT = 45, MOUNT = 46, APPS = 47, UPDATE = 48, WIFI = 49,
+            PHONE = 50, HOME = 51, SHIFT = 52, ENGINE = 53, PRESET = 60, RADIO_PLAY = 70, FIND = 71, FM = 72;
+    private static final String[] NAMES = {"Drive", "Radio", "Music", "Drives", "Menu"};
+    private static final int BG = 0xFF000000, ACCENT = 0xFFFF9500, ON_ACCENT = 0xFF140D06, RED = 0xFFFF4030, DEEP_RED = 0xFFC41E10;
 
-    private static final int BG = 0xFF000000, PANEL = 0xFF1C1C1C, KEY = 0xFF2C2C2C, KEY_DOWN = 0xFF555555, UNLIT = 0xFF303030,
-            TEXT = 0xFFFFFFFF, DIM = 0xFFC4C4C4, AMBER = 0xFFFFA800, RED = 0xFFFF2E1F, DARK_RED = 0xFF5A0E08;
-    /** The strong colour: amber, or white. */
-    private int glow = AMBER;
-    private static final String[] TABS = {"DRIVE", "RADIO", "MUSIC", "G", "TRIP", "CODES", "MENU"};
+    // These change between day and night.
+    private int text, soft, card, ink, inkSoft, edge, unlit;
 
+    private final SimpleDateFormat day = new SimpleDateFormat("EEEE d MMMM", Locale.UK), hour = new SimpleDateFormat("HH:mm", Locale.UK);
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
-    private final Typeface bold = Typeface.create("sans-serif-condensed", Typeface.BOLD);
-    private final Typeface plain = Typeface.create("sans-serif-condensed", Typeface.NORMAL);
+    private final Icons icons = new Icons();
+    private final Typeface bold, plain;
     private final RectF[] hitBox = new RectF[24];
     private final int[] hitId = new int[24];
     private int hits;
     private final Actions actions;
     private Model m = new Model();
-    private float unit = 1, W, H;
+    private boolean wide;
+    /** The part of the screen beside or above the tabs. */
+    private float unit = 1, W, H, x0, y0, x1, y1;
     private int pressed = -1;
 
     DashView(Context c, Actions a) {
         super(c);
         actions = a;
+        bold = face(c, "bold.ttf", Typeface.BOLD);
+        plain = face(c, "plain.ttf", Typeface.NORMAL);
         for (int i = 0; i < hitBox.length; i++) hitBox[i] = new RectF();
+    }
+
+    private static Typeface face(Context c, String file, int style) {
+        try {
+            return Typeface.createFromAsset(c.getAssets(), file);
+        } catch (RuntimeException e) {
+            return Typeface.create("sans-serif", style);
+        }
     }
 
     void show(Model model) {
@@ -45,28 +66,37 @@ final class DashView extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        boolean wide = getWidth() > getHeight();
+        wide = getWidth() > getHeight();
         unit = Math.min(getWidth() / (wide ? 800f : 480f), getHeight() / (wide ? 480f : 800f));
         W = getWidth() / unit;
         H = getHeight() / unit;
+        x0 = wide ? 112 : 14;
+        y0 = wide ? 14 : 52;
+        x1 = W - 14;
+        y1 = wide ? H - 14 : H - 102;
+        text = m.night ? 0xFFFFD9A0 : 0xFFFFF4E0;
+        soft = m.night ? 0xFFC9A675 : 0xFFE0CFB4;
+        card = m.night ? 0xFF241A10 : 0xFFFFF4E0;
+        ink = m.night ? 0xFFFFD9A0 : 0xFF140D06;
+        inkSoft = m.night ? 0xFFC9A675 : 0xFF6A5238;
+        edge = m.night ? 0xFF8A6A40 : card;
+        unlit = m.night ? 0xFF33281B : 0xFF453B30;
         hits = 0;
-        boolean lit = m.flash && m.page == Model.DRIVE;
         c.save();
         c.scale(unit, unit);
-        glow = m.look == 1 ? TEXT : AMBER;
         c.drawColor(BG);
-        switch (m.page) {
-            case Model.RADIO: radio(c, wide); break;
-            case Model.DRIVE: drive(c, wide); break;
-            case Model.MUSIC: music(c, wide); break;
-            case Model.GFORCE: gforce(c, wide); break;
-            case Model.TRIP: trip(c, wide); break;
-            case Model.CODES: codes(c, wide); break;
-            default: menu(c, wide);
+        if (m.flash && m.page == Model.DRIVE) shiftUp(c);
+        else {
+            switch (m.page) {
+                case Model.RADIO: radio(c); break;
+                case Model.MUSIC: music(c); break;
+                case Model.DRIVES: drives(c); break;
+                case Model.MENU: menu(c); break;
+                case Model.ENGINE: engine(c); break;
+                default: drive(c);
+            }
+            tabs(c);
         }
-        if (lit) shiftUp(c);
-        else status(c);
-        nav(c);
         c.restore();
     }
 
@@ -80,9 +110,8 @@ final class DashView extends View {
         c.drawText(s, x, y, p);
     }
 
-    /** Text that shrinks, then gets cut short, so it never runs past its space. */
-    private void fit(Canvas c, String s, float x, float y, float size, float min, float max, int color,
-                     Paint.Align align, Typeface f) {
+    /** Text that shrinks, then gets cut short, so it never runs past its space. Returns its width. */
+    private float fit(Canvas c, String s, float x, float y, float size, float min, float max, int color, Paint.Align align, Typeface f) {
         p.setTypeface(f);
         p.setTextSize(size);
         float w = p.measureText(s);
@@ -93,72 +122,82 @@ final class DashView extends View {
                 int n = p.breakText(s, true, max - p.measureText("…"), null);
                 s = s.substring(0, n).trim() + "…";
             }
+            w = Math.min(max, p.measureText(s));
         }
         text(c, s, x, y, size, color, align, f);
+        return w;
     }
 
-    private void box(Canvas c, float x, float y, float w, float h, int color) {
-        p.setColor(color);
-        r.set(x, y, x + w, y + h);
-        c.drawRoundRect(r, 5, 5, p);
+    private void left(Canvas c, String s, float x, float y, float size, float max, int color, Typeface f) {
+        fit(c, s, x, y, size, size * 0.65f, max, color, Paint.Align.LEFT, f);
     }
+
+    private void block(Canvas c, float x, float y, float w, float h, int fill, int line) {
+        r.set(x, y, x + w, y + h);
+        p.setColor(line);
+        c.drawRoundRect(r, 18, 18, p);
+        if (line == fill) return;
+        r.set(x + 2, y + 2, x + w - 2, y + h - 2);
+        p.setColor(fill);
+        c.drawRoundRect(r, 16, 16, p);
+    }
+
+    private void card(Canvas c, float x, float y, float w, float h) { block(c, x, y, w, h, card, edge); }
 
     private void hit(int id, float x, float y, float w, float h) {
         hitId[hits] = id;
         hitBox[hits++].set(x, y, x + w, y + h);
     }
 
-    private static int levelColor(int level) { return level == 1 ? AMBER : TEXT; }
-
-    private void tile(Canvas c, String label, String value, String suffix, int level, float x, float y, float w, float h) {
-        box(c, x, y, w, h, level == 2 ? DARK_RED : PANEL);
-        text(c, label, x + 12, y + 24, 17, level > 0 ? levelColor(level) : DIM, Paint.Align.LEFT, plain);
-        float size = Math.min(44, h * 0.48f);
+    /** A card with a name and a reading. Level 1 is worth a look, 2 needs acting on. */
+    private void reading(Canvas c, String name, String value, String suffix, int level, float x, float y, float w, float h) {
+        int fill = level == 2 ? DEEP_RED : level == 1 ? ACCENT : card;
+        int main = level == 2 ? 0xFFFFFFFF : level == 1 ? ON_ACCENT : ink;
+        block(c, x, y, w, h, fill, level == 0 ? edge : fill);
+        float size = Math.min(48, h * 0.42f), base = y + h - Math.max(14, h * 0.16f);
+        left(c, name, x + 16, y + 14 + Math.min(22, h * 0.2f), 20, w - 28, level == 0 ? inkSoft : main, plain);
         p.setTypeface(plain);
-        p.setTextSize(18);
-        float sw = suffix.length() == 0 ? 0 : p.measureText(suffix) + 5;
-        p.setTypeface(bold);
-        p.setTextSize(size);
-        float vw = p.measureText(value);
-        if (vw > w - 24 - sw) {
-            size *= (w - 24 - sw) / vw;
-            vw = w - 24 - sw;
-        }
-        text(c, value, x + 12, y + h - 14, size, levelColor(level), Paint.Align.LEFT, bold);
-        if (sw > 0) text(c, suffix, x + 12 + vw + 5, y + h - 14, 18, DIM, Paint.Align.LEFT, plain);
+        p.setTextSize(20);
+        float room = w - 32 - (suffix.length() == 0 ? 0 : p.measureText(suffix) + 6);
+        float vw = fit(c, value, x + 16, base, size, 16, room, main, Paint.Align.LEFT, bold);
+        text(c, suffix, x + 16 + vw + 6, base, 20, level == 0 ? inkSoft : main, Paint.Align.LEFT, plain);
     }
 
-    private void button(Canvas c, int id, String label, float x, float y, float w, float h, boolean strong) {
-        boolean down = pressed == id;
-        box(c, x, y, w, h, strong ? (down ? TEXT : glow) : down ? KEY_DOWN : KEY);
-        fit(c, label, x + w / 2, y + h / 2 + 8, 23, 14, w - 16, strong ? BG : TEXT, Paint.Align.CENTER, bold);
+    private void button(Canvas c, int id, int icon, String label, float x, float y, float w, float h, boolean strong) {
+        boolean lit = strong || pressed == id;
+        block(c, x, y, w, h, lit ? ACCENT : card, lit ? ACCENT : edge);
+        int color = lit ? ON_ACCENT : ink;
+        if (icon < 0) fit(c, label, x + w / 2, y + h / 2 + 8, 23, 15, w - 20, color, Paint.Align.CENTER, bold);
+        else if (label.length() == 0) icons.draw(c, icon, x + w / 2, y + h / 2, Math.min(w, h) * 0.5f, color);
+        else {
+            icons.draw(c, icon, x + 30, y + h / 2, 28, color);
+            left(c, label, x + 54, y + h / 2 + 8, 23, w - 66, color, bold);
+        }
         hit(id, x, y, w, h);
     }
 
-    private void status(Canvas c) {
-        text(c, m.clock, 16, 28, 23, TEXT, Paint.Align.LEFT, bold);
-        if (m.page == Model.RADIO || m.page == Model.MUSIC) return;
-        if (!m.demo && m.link.equals("NOT SET")) return;
-        String s = m.demo ? "DEMO, NOT REAL READINGS" : "PLUG: " + m.link;
-        text(c, s, W - 16, 27, 18, m.demo ? AMBER : m.link.equals("OBD2") ? glow : DIM, Paint.Align.RIGHT, plain);
-    }
-
-    private void nav(Canvas c) {
-        float w = W / TABS.length, y = H - 60;
-        p.setColor(PANEL);
-        c.drawRect(0, y, W, H, p);
-        for (int i = 0; i < TABS.length; i++) {
-            boolean on = i == m.page;
-            if (on) {
-                p.setColor(glow);
-                c.drawRect(i * w + 6, y, (i + 1) * w - 6, y + 4, p);
+    private void tabs(Canvas c) {
+        if (wide) text(c, m.clock, 50, 40, 27, text, Paint.Align.CENTER, bold);
+        else text(c, m.clock, 16, 38, 27, text, Paint.Align.LEFT, bold);
+        if (!wide && m.demo) text(c, "Demo", W - 16, 38, 22, ACCENT, Paint.Align.RIGHT, bold);
+        float w = wide ? 92 : W / TABS, h = wide ? (H - 58) / TABS : 92;
+        for (int i = 0; i < TABS; i++) {
+            float x = wide ? 4 : i * w, y = wide ? 54 + i * h : H - 94;
+            boolean on = i == m.page || i == Model.MENU && m.page == Model.ENGINE;
+            if (on || pressed == NAV + i) {
+                p.setColor(on ? ACCENT : unlit);
+                r.set(x + 4, y + 3, x + w - 4, y + h - 3);
+                c.drawRoundRect(r, 18, 18, p);
             }
-            fit(c, TABS[i], (i + 0.5f) * w, y + 39, 21, 13, w - 8, on ? glow : DIM, Paint.Align.CENTER, bold);
+            int color = on ? ON_ACCENT : text;
+            int icon = new int[]{Icons.DIAL, Icons.RADIO, Icons.NOTE, Icons.ROUTE, Icons.MENU}[i];
+            icons.draw(c, icon, x + w / 2, y + h / 2 - 11, 32, color);
+            text(c, NAMES[i], x + w / 2, y + h / 2 + 27, 18, color, Paint.Align.CENTER, bold);
             if (i == Model.MENU && m.updateReady) {
-                p.setColor(AMBER);
-                c.drawCircle((i + 1) * w - 12, y + 14, 6, p);
+                p.setColor(RED);
+                c.drawCircle(x + w - 20, y + 18, 8, p);
             }
-            hit(NAV + i, i * w, y - 4, w, 64);
+            hit(NAV + i, x, y, w, h);
         }
     }
 
@@ -170,250 +209,330 @@ final class DashView extends View {
         return (t < 0 ? "-" : "") + Math.abs(t) / 10 + "." + Math.abs(t) % 10;
     }
 
-    static String compass(float d) {
-        String[] n = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
-        return Float.isNaN(d) ? "--" : n[Math.round(((d % 360) + 360) % 360 / 45) % 8];
-    }
-
     private static String clock(long sec) {
         String t = (sec / 60 % 60 < 10 && sec >= 3600 ? "0" : "") + sec / 60 % 60 + ":" + (sec % 60 < 10 ? "0" : "") + sec % 60;
         return sec >= 3600 ? sec / 3600 + ":" + t : t;
     }
 
-    // Screens
+    private void time(Canvas c, String name, double sec, float x, float y, float w, float h) {
+        long min = (long) (sec / 60);
+        if (min < 60) reading(c, name, Long.toString(min), "min", 0, x, y, w, h);
+        else reading(c, name, min / 60 + ":" + (min % 60 < 10 ? "0" : "") + min % 60, "hours", 0, x, y, w, h);
+    }
+
+    // Drive
 
     /** The whole screen lights up, to be seen without looking at it. */
     private void shiftUp(Canvas c) {
-        c.drawColor(glow);
-        text(c, "CHANGE UP", W / 2, H / 2 + 20, W > H ? 150 : 88, BG, Paint.Align.CENTER, bold);
+        c.drawColor(ACCENT);
+        text(c, "Change up", W / 2, H / 2 + 30, wide ? 150 : 88, ON_ACCENT, Paint.Align.CENTER, bold);
     }
 
-    private void drive(Canvas c, boolean wide) {
-        if (m.hasRevs()) revsAndSpeed(c, wide);
-        else speedOnly(c, wide);
-    }
-
-    private void revsAndSpeed(Canvas c, boolean wide) {
-        revs(c, 16, 44, W - 32, wide ? 104 : 130);
-        float size = wide ? 156 : 200, y1 = wide ? 312 : 404, y2 = wide ? 312 : 592, room = wide ? W * 0.5f - 16 : W - 100;
-        float w = number(c, Integer.toString(Math.round(m.rpm / 10) * 10), 14, y1, size, room - 60, m.rpm >= m.redline ? RED : TEXT);
-        text(c, "rpm", 14 + w + 8, y1, 28, DIM, Paint.Align.LEFT, plain);
-        speed(c, wide ? W * 0.5f + 34 : 14, y2, size);
-        float y = wide ? 338 : 632, h = H - 60 - y - (wide ? 8 : 16), tw = (W - 62) / 4;
-        tile(c, "COOLANT", whole(m.coolant), "°C", m.coolantLevel(), 16, y, tw, h);
-        tile(c, "BATTERY", tenth(m.volts), "V", m.voltsLevel(), 26 + tw, y, tw, h);
-        tile(c, wide ? "ENGINE LOAD" : "LOAD", whole(m.load), "%", 0, 36 + 2 * tw, y, tw, h);
-        // Cars of this age often don't report fuel level.
-        if (Float.isNaN(m.fuel) && !Float.isNaN(m.intake)) tile(c, "AIR IN", whole(m.intake), "°C", 0, 46 + 3 * tw, y, tw, h);
-        else tile(c, "FUEL", whole(m.fuel), "%", m.fuel < 10 ? 1 : 0, 46 + 3 * tw, y, tw, h);
-    }
-
-    /** Without a plug there are no revs to show, so the speed gets the room. */
-    private void speedOnly(Canvas c, boolean wide) {
-        speed(c, 14, wide ? 312 : 420, wide ? 340 : 300);
-        String u = m.mph ? "mi" : "km";
-        if (!wide) {
-            float w = (W - 42) / 2;
-            tile(c, "TRIP", tenth(m.speed((float) m.trip.km)), u, 0, 16, 500, w, 100);
-            tile(c, "HEADING", compass(m.heading), "", 0, 26 + w, 500, w, 100);
-            tile(c, "TIME MOVING", clock((long) m.trip.movingSec), "", 0, 16, 610, w, 100);
-            tile(c, "TOP SPEED", whole(m.speed(m.trip.maxKmh)), m.mph ? "mph" : "km/h", 0, 26 + w, 610, w, 100);
+    private void drive(Canvas c) {
+        boolean revs = m.hasRevs();
+        dial(c, wide ? 336 : W / 2, wide ? 240 : 272, wide ? 200 : 198, revs);
+        String u = m.mph ? "miles" : "km";
+        if (wide) {
+            float x = 578, w = x1 - x, h = (y1 - y0 - 24) / 3;
+            if (revs) {
+                reading(c, "Coolant", whole(m.coolant), "°C", m.coolantLevel(), x, y0, w, h);
+                reading(c, "Battery", tenth(m.volts), "volts", m.voltsLevel(), x, y0 + h + 12, w, h);
+            } else {
+                reading(c, "This drive", tenth(m.speed((float) m.trip.km)), u, 0, x, y0, w, h);
+                time(c, "Time moving", m.trip.movingSec, x, y0 + h + 12, w, h);
+            }
+            playing(c, x, y0 + 2 * h + 24, w, h);
             return;
         }
-        float w = (W - 62) / 4, y = 338, h = H - 60 - y - 8;
-        tile(c, "TRIP", tenth(m.speed((float) m.trip.km)), u, 0, 16, y, w, h);
-        tile(c, "TIME MOVING", clock((long) m.trip.movingSec), "", 0, 26 + w, y, w, h);
-        tile(c, "HEADING", compass(m.heading), "", 0, 36 + 2 * w, y, w, h);
-        tile(c, "TOP SPEED", whole(m.speed(m.trip.maxKmh)), m.mph ? "mph" : "km/h", 0, 46 + 3 * w, y, w, h);
-    }
-
-    private void speed(Canvas c, float x, float y, float size) {
-        boolean known = !Float.isNaN(m.kmh);
-        float w = number(c, known ? Integer.toString(Math.round(m.speed(m.kmh))) : "--", x, y, size, W - x - 90,
-                !known ? DIM : m.speeding() ? AMBER : TEXT);
-        text(c, m.mph ? "mph" : "km/h", x + w + 8, y, 28, DIM, Paint.Align.LEFT, plain);
-        if (!known) text(c, "Waiting for GPS", x + w + 8, y - 40, 28, TEXT, Paint.Align.LEFT, plain);
-        else if (m.speeding()) text(c, "over " + m.alertAt, x + w + 8, y - 34, 24, AMBER, Paint.Align.LEFT, bold);
-    }
-
-    /** A big number, shrunk if needed. Returns its width. */
-    private float number(Canvas c, String s, float x, float y, float size, float max, int color) {
-        p.setTypeface(bold);
-        p.setTextSize(size);
-        float w = p.measureText(s);
-        if (w > max) {
-            size *= max / w;
-            w = max;
-        }
-        text(c, s, x, y, size, color, Paint.Align.LEFT, bold);
-        return w;
-    }
-
-    private void revs(Canvas c, float x, float y, float w, float h) {
-        int max = m.redline + 1000, n = 40;
-        float step = w / n;
-        for (int i = 0; i < n; i++) {
-            float at = (i + 0.5f) * max / n;
-            boolean red = at >= m.redline, lit = m.rpm >= at;
-            float k = 0.5f + 0.5f * i / n;  // the bar grows taller towards the red line
-            p.setColor(lit ? (red ? RED : glow) : red ? DARK_RED : UNLIT);
-            c.drawRect(x + i * step, y + h * (1 - k), x + (i + 1) * step - 4, y + h, p);
-        }
-        for (int k = 0; k * 1000 <= max; k++) {
-            float tx = x + w * k * 1000 / max;
-            text(c, Integer.toString(k), tx, y + h + 28, 27, k * 1000 >= m.redline ? RED : TEXT,
-                    k == 0 ? Paint.Align.LEFT : k * 1000 == max ? Paint.Align.RIGHT : Paint.Align.CENTER, bold);
-        }
-    }
-
-    private void radio(Canvas c, boolean wide) {
-        fit(c, m.station, 16, 88, 42, 26, W - 32, TEXT, Paint.Align.LEFT, bold);
-        fit(c, m.radioOn || m.radioState.length() > 0 ? m.radioState : "Pick a station", 16, 120, 23, 16, W - 32,
-                m.radioState.equals("Playing") ? glow : m.radioOn ? AMBER : DIM, Paint.Align.LEFT, plain);
-        int cols = wide ? 4 : 2, rows = 8 / cols;
-        float bottom = H - 60 - 12 - (wide ? 74 : 90), top = 138;
-        float w = (W - 32 - 10 * (cols - 1)) / cols, h = (bottom - 12 - top - 10 * (rows - 1)) / rows;
-        for (int i = 0; i < m.stations.length; i++) {
-            float x = 16 + i % cols * (w + 10), y = top + i / cols * (h + 10);
-            button(c, PRESET + i, m.stations[i], x, y, w, h, false);
-            if (i != m.preset) continue;
-            p.setColor(m.radioOn ? glow : DIM);
-            c.drawRect(x + 8, y + h - 9, x + w - 8, y + h - 4, p);
-        }
-        int n = m.fm ? 3 : 2;
-        float bw = (W - 32 - 10 * (n - 1)) / n, bh = H - 72 - bottom;
-        button(c, RADIO_PLAY, m.radioOn ? "STOP" : "PLAY", 16, bottom, bw, bh, true);
-        button(c, FIND, "FIND A STATION", 26 + bw, bottom, bw, bh, false);
-        if (m.fm) button(c, FM, "FM RADIO", 36 + 2 * bw, bottom, bw, bh, false);
-    }
-
-    private void music(Canvas c, boolean wide) {
-        float y = wide ? 104 : 190;
-        if (m.songCount == 0) {
-            text(c, "No songs on the phone yet", 24, y, 34, TEXT, Paint.Align.LEFT, bold);
-            text(c, "Copy MP3s to a folder called Music", 24, y + 42, 23, DIM, Paint.Align.LEFT, plain);
-            text(c, "on the phone or its memory card.", 24, y + 72, 23, DIM, Paint.Align.LEFT, plain);
+        float w = (x1 - x0 - 12) / 2, h = 104, y = 484;
+        if (revs) {
+            reading(c, "Coolant", whole(m.coolant), "°C", m.coolantLevel(), x0, y, w, h);
+            reading(c, "Battery", tenth(m.volts), "volts", m.voltsLevel(), x0 + w + 12, y, w, h);
         } else {
-            fit(c, m.song, 24, y, 44, 30, W - 48, TEXT, Paint.Align.LEFT, bold);
-            fit(c, m.artist, 24, y + 38, 25, 18, W - 48, DIM, Paint.Align.LEFT, plain);
-            float by = y + 72;
-            p.setColor(UNLIT);
-            c.drawRect(24, by, W - 24, by + 10, p);
-            p.setColor(glow);
-            if (m.songLen > 0) c.drawRect(24, by, 24 + (W - 48) * Math.min(1f, m.songPos / (float) m.songLen), by + 10, p);
-            text(c, clock(m.songPos / 1000), 24, by + 36, 20, DIM, Paint.Align.LEFT, plain);
-            text(c, clock(m.songLen / 1000), W - 24, by + 36, 20, DIM, Paint.Align.RIGHT, plain);
+            reading(c, "This drive", tenth(m.speed((float) m.trip.km)), u, 0, x0, y, w, h);
+            time(c, "Time moving", m.trip.movingSec, x0 + w + 12, y, w, h);
         }
-        float py = wide ? 232 : 390, ph = wide ? 100 : 120, w = (W - 56) / 3;
-        button(c, PREV, "BACK", 16, py, w, ph, false);
-        button(c, PLAY, m.playing ? "PAUSE" : "PLAY", 28 + w, py, w, ph, true);
-        button(c, NEXT, "NEXT", 40 + 2 * w, py, w, ph, false);
-        float sy = py + ph + 12, sh = wide ? 60 : 80, sw = (W - 44) / 2;
-        button(c, SHUFFLE, m.shuffle ? "SHUFFLE ON" : "SHUFFLE OFF", 16, sy, sw, sh, false);
-        button(c, SONGS, "ALL SONGS (" + m.songCount + ")", 28 + sw, sy, sw, sh, false);
+        playing(c, x0, y + h + 12, x1 - x0, y1 - y - h - 12);
     }
 
-    private void gforce(Canvas c, boolean wide) {
-        float cx = wide ? 220 : W / 2, cy = wide ? 230 : 260, rad = wide ? 158 : 190;
+    /** A round dial like the ones in the car, with the speed in the middle. It shows revs when the car sends them, or speed. */
+    private void dial(Canvas c, float cx, float cy, float rad, boolean revs) {
+        float top = revs ? m.redline + 1000 : m.mph ? 100 : 160, step = revs ? 1000 : 20;
+        float at = revs ? m.rpm : m.speed(m.kmh);
+        boolean hot = revs ? m.rpm >= m.redline : m.speeding();
+        ring(c, cx, cy, rad, 0, 1, unlit);
+        if (revs) ring(c, cx, cy, rad, m.redline / top, 1, DEEP_RED);
+        if (at > 0) ring(c, cx, cy, rad, 0, Math.min(1, at / top), hot ? RED : ACCENT);
+        for (float v = 0; v <= top; v += step / 2) {
+            double a = Math.toRadians(140 + 260 * v / top);
+            float cos = (float) Math.cos(a), sin = (float) Math.sin(a);
+            boolean main = v % step == 0;
+            p.setColor(revs && v >= m.redline ? RED : text);
+            p.setStrokeWidth(main ? 5 : 3);
+            c.drawLine(cx + cos * (rad - 22), cy + sin * (rad - 22), cx + cos * (rad - (main ? 38 : 31)), cy + sin * (rad - (main ? 38 : 31)), p);
+            if (main) text(c, Integer.toString(Math.round(revs ? v / 1000 : v)), cx + cos * (rad - 60), cy + sin * (rad - 60) + 9, 26,
+                    revs && v >= m.redline ? RED : text, Paint.Align.CENTER, bold);
+        }
+        boolean known = !Float.isNaN(m.kmh);
+        fit(c, known ? whole(m.speed(m.kmh)) : "--", cx, cy + 40, 138, 60, 218, !known ? soft : m.speeding() ? RED : text, Paint.Align.CENTER, bold);
+        text(c, m.mph ? "mph" : "km/h", cx, cy + 74, 26, soft, Paint.Align.CENTER, plain);
+        float y = cy + rad * 0.72f;
+        String note = m.demo && wide ? "Demo" : m.speeding() ? "Over " + m.alertAt : !known ? "Finding GPS" : m.recording ? "Saving this drive" : "";
+        if (revs) {
+            text(c, Math.round(m.rpm / 10) * 10 + " rpm", cx, y, 32, hot ? RED : text, Paint.Align.CENTER, bold);
+            y += 34;
+        }
+        text(c, note, cx, y, 24, m.speeding() ? RED : m.demo ? ACCENT : soft, Paint.Align.CENTER, bold);
+    }
+
+    private void ring(Canvas c, float cx, float cy, float rad, float from, float to, int color) {
+        r.set(cx - rad, cy - rad, cx + rad, cy + rad);
         p.setStyle(Paint.Style.STROKE);
-        for (int i = 1; i <= 3; i++) {
-            p.setStrokeWidth(i == 3 ? 3 : 1.5f);
-            p.setColor(i == 3 ? 0xFF9A9A9A : 0xFF5A5A5A);
-            c.drawCircle(cx, cy, rad * i / 3, p);
-        }
-        c.drawLine(cx - rad, cy, cx + rad, cy, p);
-        c.drawLine(cx, cy - rad, cx, cy + rad, p);
+        p.setStrokeCap(Paint.Cap.BUTT);
+        p.setStrokeWidth(30);
+        p.setColor(color);
+        c.drawArc(r, 140 + 260 * from, 260 * (to - from), false, p);
         p.setStyle(Paint.Style.FILL);
-        text(c, "BRAKING", cx + 8, cy - rad + 40, 16, DIM, Paint.Align.LEFT, plain);
-        text(c, "SPEEDING UP", cx + 8, cy + rad - 30, 16, DIM, Paint.Align.LEFT, plain);
-        float g = (float) Math.sqrt(m.gForward * m.gForward + m.gRight * m.gRight);
-        if (m.gReady) {
-            // The dot goes where your body is pushed. The outer ring is 0.9 g.
-            float k = rad / 0.9f * (g > 0.9f ? 0.9f / g : 1);
-            p.setColor(glow);
-            c.drawCircle(cx - m.gRight * k, cy + m.gForward * k, 15, p);
-        }
-        float x = wide ? 430 : 16, y = wide ? 54 : 476, w = wide ? W - 446 : (W - 42) / 2, h = wide ? 92 : 100;
-        tile(c, "NOW", m.gReady ? hundredth(g) : "--", "g", 0, x, y, w, h);
-        tile(c, "HIGHEST", m.gReady ? hundredth(m.gPeak) : "--", "g", 0, wide ? x : x + w + 10, wide ? y + 102 : y, w, h);
-        float ty = wide ? y + 226 : y + 128, bw = wide ? w : W - 32;
-        fit(c, m.gReady ? "Mount the phone, park on level" : "Keep the car still for a moment", x, ty, 19, 14, bw, DIM, Paint.Align.LEFT, plain);
-        fit(c, m.gReady ? "ground, then press Set zero." : "while it finds level.", x, ty + 24, 19, 14, bw, DIM, Paint.Align.LEFT, plain);
-        button(c, G_ZERO, "SET ZERO", x, ty + 38, bw, 62, false);
     }
 
-    private static String hundredth(float v) {
-        int t = Math.round(Math.abs(v) * 100);
-        return t / 100 + "." + (t % 100 < 10 ? "0" : "") + t % 100;
+    /** What is on, with one button to start or stop it. */
+    private void playing(Canvas c, float x, float y, float w, float h) {
+        boolean music = m.playing;
+        int id = music ? PLAY : RADIO_PLAY;
+        boolean on = music || m.radioOn;
+        card(c, x, y, w, h);
+        float size = Math.min(64, h - 28), bx = x + w - size / 2 - 14, by = wide ? y + h - size / 2 - 12 : y + h / 2;
+        float room = wide ? w - 32 : w - size - 46;
+        left(c, music ? "Music" : "Radio", x + 16, y + 34, 20, room, inkSoft, plain);
+        left(c, music ? m.song : m.station, x + 16, y + 62, 24, room, ink, bold);
+        if (on || m.radioState.length() > 0)
+            left(c, music ? m.artist : m.radioState, x + 16, wide ? y + h - 20 : y + 88, 18, w - size - 46, inkSoft, plain);
+        p.setColor(ACCENT);
+        c.drawCircle(bx, by, size / 2, p);
+        icons.draw(c, !on ? Icons.PLAY : music ? Icons.PAUSE : Icons.STOP, bx, by, size * 0.5f, ON_ACCENT);
+        hit(id, x, y, w, h);
     }
 
-    private void trip(Canvas c, boolean wide) {
-        int cols = wide ? 3 : 2, rows = 6 / cols;
-        float top = 50, w = (W - 32 - 10 * (cols - 1)) / cols, h = (H - 60 - top - 86) / rows - 10;
-        String u = m.mph ? "mph" : "km/h";
-        for (int i = 0; i < 6; i++) {
-            float x = 16 + i % cols * (w + 10), y = top + i / cols * (h + 10);
-            switch (i) {
-                case 0: tile(c, "DISTANCE", tenth(m.speed((float) m.trip.km)), m.mph ? "miles" : "km", 0, x, y, w, h); break;
-                case 1: tile(c, "TIME MOVING", clock((long) m.trip.movingSec), "", 0, x, y, w, h); break;
-                case 2: tile(c, "AVERAGE MOVING", whole(m.speed(m.trip.average())), u, 0, x, y, w, h); break;
-                case 3: tile(c, "TOP SPEED", whole(m.speed(m.trip.maxKmh)), u, 0, x, y, w, h); break;
-                case 4: tile(c, "HEIGHT", whole(m.altitude), "m", 0, x, y, w, h); break;
-                default: tile(c, "GPS WITHIN", whole(m.gpsAccuracy), "m", 0, x, y, w, h);
+    // Radio and music
+
+    private void radio(Canvas c) {
+        float w = x1 - x0, h = wide ? 104 : 120;
+        block(c, x0, y0, w, h, ACCENT, ACCENT);
+        float rad = h / 2 - 16, bx = x1 - rad - 16, by = y0 + h / 2;
+        left(c, m.station, x0 + 20, by, 42, w - 2 * rad - 60, ON_ACCENT, bold);
+        left(c, m.radioState.length() > 0 ? m.radioState : "Tap a station", x0 + 20, by + 32, 22, w - 2 * rad - 60, ON_ACCENT, plain);
+        p.setColor(ON_ACCENT);
+        c.drawCircle(bx, by, rad, p);
+        icons.draw(c, m.radioOn ? Icons.STOP : Icons.PLAY, bx, by, rad, ACCENT);
+        hit(RADIO_PLAY, x0, y0, w, h);
+
+        int cols = wide ? 4 : 2, rows = 8 / cols;
+        float foot = wide ? 72 : 78, top = y0 + h + 12, bottom = y1 - foot;
+        float bw = (w - 12 * (cols - 1)) / cols, bh = (bottom - 12 - top - 12 * (rows - 1)) / rows;
+        for (int i = 0; i < m.stations.length; i++)
+            button(c, PRESET + i, -1, m.stations[i], x0 + i % cols * (bw + 12), top + i / cols * (bh + 12), bw, bh, m.radioOn && i == m.preset);
+        float fw = m.fm ? (w - 12) / 2 : w;
+        button(c, FIND, Icons.SEARCH, "Find a station", x0, bottom, fw, foot, false);
+        if (m.fm) button(c, FM, Icons.RADIO, "FM radio", x0 + fw + 12, bottom, fw, foot, false);
+    }
+
+    private void music(Canvas c) {
+        float w = x1 - x0;
+        if (m.songCount == 0) {
+            float y = y0 + (wide ? 10 : 60);
+            p.setColor(ACCENT);
+            c.drawCircle(x0 + 44, y + 44, 44, p);
+            icons.draw(c, Icons.NOTE, x0 + 44, y + 44, 48, ON_ACCENT);
+            left(c, "No songs on here yet", x0 + 108, y + 40, 36, w - 108, text, bold);
+            left(c, "Add some from your PC:", x0 + 108, y + 72, 23, w - 108, soft, plain);
+            String[] steps = {"Plug this phone into the PC", "Drag songs into its Music folder", "Come back, tap Look again"};
+            for (int i = 0; i < 3; i++) {
+                float sy = y + 112 + i * 76;
+                card(c, x0, sy, w, 64);
+                text(c, Integer.toString(i + 1), x0 + 32, sy + 43, 32, inkSoft, Paint.Align.CENTER, bold);
+                left(c, steps[i], x0 + 62, sy + 41, 25, w - 78, ink, bold);
             }
+            button(c, RESCAN, Icons.SEARCH, "Look again", x0, y1 - 72, w, 72, true);
+            return;
         }
-        button(c, TRIP_RESET, m.resetArmed ? "TAP AGAIN TO RESET" : "RESET TRIP", 16, H - 60 - 78, W - 32, 66, m.resetArmed);
+        float y = wide ? y0 : y0 + 30, h = wide ? 166 : 190;
+        card(c, x0, y, w, h);
+        left(c, m.song, x0 + 22, y + 58, 40, w - 44, ink, bold);
+        left(c, m.artist, x0 + 22, y + 92, 25, w - 44, inkSoft, plain);
+        float by = y + h - 54, bw = w - 44;
+        r.set(x0 + 22, by, x0 + 22 + bw, by + 12);
+        p.setColor(m.night ? unlit : 0xFFD9C4A2);
+        c.drawRoundRect(r, 6, 6, p);
+        if (m.songLen > 0) {
+            r.set(x0 + 22, by, x0 + 22 + Math.max(12, bw * Math.min(1f, m.songPos / (float) m.songLen)), by + 12);
+            p.setColor(ACCENT);
+            c.drawRoundRect(r, 6, 6, p);
+        }
+        text(c, clock(m.songPos / 1000), x0 + 22, by + 36, 20, inkSoft, Paint.Align.LEFT, plain);
+        text(c, clock(m.songLen / 1000), x0 + 22 + bw, by + 36, 20, inkSoft, Paint.Align.RIGHT, plain);
+        float foot = wide ? 72 : 84, top = y + h + 12, bh = y1 - foot - 12 - top, third = (w - 24) / 3;
+        if (!wide) bh = Math.min(bh, 160);
+        button(c, PREV, Icons.BACK, "", x0, top, third, bh, false);
+        button(c, PLAY, m.playing ? Icons.PAUSE : Icons.PLAY, "", x0 + third + 12, top, third, bh, true);
+        button(c, NEXT, Icons.NEXT, "", x0 + 2 * third + 24, top, third, bh, false);
+        float half = (w - 12) / 2;
+        button(c, SHUFFLE, Icons.MIX, m.shuffle ? "Shuffle on" : "Shuffle off", x0, y1 - foot, half, foot, m.shuffle);
+        button(c, SONGS, Icons.LIST, m.songCount == 1 ? "1 song" : m.songCount + " songs", x0 + half + 12, y1 - foot, half, foot, false);
     }
 
-    private void codes(Canvas c, boolean wide) {
-        fit(c, m.codeState, 16, 84, 32, 20, W - 32, TEXT, Paint.Align.LEFT, bold);
-        int n = m.stored.size() + m.pending.size(), max = wide ? 5 : 11;
+    // Saved drives
+
+    private void drives(Canvas c) {
+        Drive d = m.drive;
+        if (d == null) {
+            float y = y0 + (wide ? 90 : 160), cx = (x0 + x1) / 2;
+            p.setColor(ACCENT);
+            c.drawCircle(cx, y + 30, 54, p);
+            icons.draw(c, Icons.ROUTE, cx, y + 30, 58, ON_ACCENT);
+            text(c, "No drives yet", cx, y + 136, 38, text, Paint.Align.CENTER, bold);
+            text(c, "Each one saves itself when you", cx, y + 174, 24, soft, Paint.Align.CENTER, plain);
+            text(c, "drive, and stays on this phone.", cx, y + 206, 24, soft, Paint.Align.CENTER, plain);
+            return;
+        }
+        float x = wide ? x0 + 312 : x0, w = x1 - x, half = (w - 12) / 2, y = wide ? y0 : y0 - 4;
+        left(c, day.format(new Date(d.start)), x, y + 28, 30, w, text, bold);
+        String s = hour.format(new Date(d.start)) + " to " + hour.format(new Date(d.start + (long) (d.seconds * 1000)));
+        if (d.maxRpm > 0) s += ", up to " + Math.round(d.maxRpm / 10) * 10 + " rpm";
+        left(c, s, x, y + 58, 23, w, soft, plain);
+        y += 72;
+        if (wide) route(c, d, x0, y0, 298, y1 - y0);
+        else {
+            route(c, d, x0, y, w, 246);
+            y += 258;
+        }
+        float b = 66, h = (y1 - y - 2 * b - 36) / 2;
+        reading(c, "Distance", tenth(m.speed((float) d.km)), m.mph ? "miles" : "km", 0, x, y, half, h);
+        time(c, "Time", d.seconds, x + half + 12, y, half, h);
+        y += h + 12;
+        reading(c, "Top speed", whole(m.speed(d.maxKmh)), m.mph ? "mph" : "km/h", 0, x, y, half, h);
+        reading(c, "Hard braking", Integer.toString(d.brakes), d.brakes == 1 ? "time" : "times", 0, x + half + 12, y, half, h);
+        y += h + 12;
+        button(c, MAP, Icons.PIN, "Parked", x, y, half, b, false);
+        button(c, DELETE, -1, m.deleteArmed ? "Tap again" : "Delete", x + half + 12, y, half, b, m.deleteArmed);
+        y += b + 12;
+        if (m.driveAt + 1 < m.driveCount) button(c, OLDER, Icons.BACK, "Older", x, y, half, b, false);
+        if (m.driveAt > 0) button(c, NEWER, Icons.NEXT, "Newer", x + half + 12, y, half, b, false);
+    }
+
+    /** The shape of the route, north up. A ring marks the start, a solid dot the end and red dots hard braking. */
+    private void route(Canvas c, Drive d, float x, float y, float w, float h) {
+        card(c, x, y, w, h);
+        if (d.points == 0) return;
+        float a0 = d.x[0], a1 = a0, b0 = d.y[0], b1 = b0;
+        for (int i = 1; i < d.points; i++) {
+            a0 = Math.min(a0, d.x[i]);
+            a1 = Math.max(a1, d.x[i]);
+            b0 = Math.min(b0, d.y[i]);
+            b1 = Math.max(b1, d.y[i]);
+        }
+        float k = Math.min((w - 52) / Math.max(200, a1 - a0), (h - 52) / Math.max(200, b1 - b0));
+        float mx = x + w / 2 - (a0 + a1) / 2 * k, my = y + h / 2 + (b0 + b1) / 2 * k;
+        float px = mx + d.x[0] * k, py = my - d.y[0] * k, sx = px, sy = py;
+        p.setColor(ink);
+        p.setStrokeWidth(6);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        for (int i = 1; i < d.points; i++) {
+            float qx = mx + d.x[i] * k, qy = my - d.y[i] * k;
+            // Steps too small to see are skipped, which keeps long drives quick to draw.
+            if (i < d.points - 1 && Math.abs(qx - px) + Math.abs(qy - py) < 3) continue;
+            c.drawLine(px, py, qx, qy, p);
+            px = qx;
+            py = qy;
+        }
+        for (int i = 0; i < d.brakes; i++) spot(c, mx + d.brakeX[i] * k, my - d.brakeY[i] * k, 9, m.night ? RED : DEEP_RED);
+        spot(c, sx, sy, 13, ink);
+        spot(c, sx, sy, 7, card);
+        spot(c, px, py, 13, ink);
+        spot(c, px, py, 9, ACCENT);
+    }
+
+    private void spot(Canvas c, float x, float y, float size, int color) {
+        p.setColor(color);
+        c.drawCircle(x, y, size, p);
+    }
+
+    // Menu
+
+    private void menu(Canvas c) {
+        int cols = wide ? 4 : 2, rows = wide ? 3 : 6;
+        float w = (x1 - x0 - 12 * (cols - 1)) / cols, h = (y1 - y0 - 12 * (rows - 1)) / rows, two = 2 * w + 12;
+        if (wide) {
+            option(c, UPDATE, Icons.DOWN, "Dash " + m.version, m.update, m.updateReady, x0, y0, two, h);
+            option(c, APPS, Icons.APPS, "On this phone", "Other apps", false, x0 + two + 12, y0, two, h);
+        } else {
+            option(c, UPDATE, Icons.DOWN, "Dash " + m.version, m.update, m.updateReady, x0, y0, two, h);
+            option(c, APPS, Icons.APPS, "On this phone", "Other apps", false, x0, y0 + h + 12, w, h);
+        }
+        int[] id = {NIGHT, MOUNT, UNITS, ALERT, WIFI, PHONE, HOME, ENGINE};
+        int[] icon = {Icons.HALF, Icons.PHONE, Icons.DIAL, Icons.WARN, Icons.WIFI, Icons.LINK, Icons.HOME, Icons.PLUG};
+        String[] name = {"Screen", "Phone sits", "Speed in", "Speed alert", "Wi-Fi", "Phone data", "Starts with", "Car plug"};
+        String[] value = {m.night ? "Night" : "Day", m.mount, m.mph ? "mph" : "km/h",
+            m.alertAt == 0 ? "Off" : m.alertAt + (m.mph ? " mph" : " km/h"), m.wifi, m.phone, m.home ? "Dash" : "Not set",
+            m.demo ? "Demo" : m.hasPlug ? m.link.equals("OBD2") ? "Connected" : m.link : "None"};
+        for (int i = 0; i < id.length; i++) {
+            int at = wide ? i + 4 : i + 3;
+            option(c, id[i], icon[i], name[i], value[i], id[i] == HOME && !m.home, x0 + at % cols * (w + 12), y0 + at / cols * (h + 12), w, h);
+        }
+    }
+
+    private void option(Canvas c, int id, int icon, String name, String value, boolean strong, float x, float y, float w, float h) {
+        boolean lit = strong || pressed == id;
+        block(c, x, y, w, h, lit ? ACCENT : card, lit ? ACCENT : edge);
+        int main = lit ? ON_ACCENT : ink, second = lit ? ON_ACCENT : inkSoft;
+        if (wide && w < 250) {
+            icons.draw(c, icon, x + 34, y + 36, 36, main);
+            left(c, name, x + 16, y + h - 46, 20, w - 28, second, plain);
+            left(c, value, x + 16, y + h - 18, 26, w - 28, main, bold);
+        } else {
+            icons.draw(c, icon, x + 38, y + h / 2, 40, main);
+            left(c, name, x + 74, y + h / 2 - 8, 20, w - 86, second, plain);
+            left(c, value, x + 74, y + h / 2 + 22, wide ? 30 : 25, w - 86, main, bold);
+        }
+        hit(id, x, y, w, h);
+    }
+
+    /** The plug and everything that only works with one. */
+    private void engine(Canvas c) {
+        boolean plug = m.hasPlug || m.demo;
+        int cols = wide ? 4 : 2;
+        float w = (x1 - x0 - 12 * (cols - 1)) / cols, h = 120, y = y0;
+        option(c, PLUG, Icons.PLUG, "Car plug", m.hasPlug ? m.plug : "Choose", false, x0, y, w, h);
+        option(c, DEMO, Icons.PLAY, "Demo", m.demo ? "On" : "Off", m.demo, x0 + w + 12, y, w, h);
+        float x = wide ? x0 + 2 * (w + 12) : x0;
+        if (!wide) y += h + 12;
+        option(c, REDLINE, Icons.DIAL, "Red line", m.redline + " rpm", false, x, y, w, h);
+        option(c, SHIFT, Icons.WARN, "Change-up light", m.shiftAt == 0 ? "Off" : m.shiftAt + " rpm", false, x + w + 12, y, w, h);
+        y += h + 44;
+        float room = x1 - x0;
+        if (!plug) {
+            left(c, "These need an OBD2 plug in the car", x0, y, 30, room, text, bold);
+            left(c, "With one, Dash shows your real revs, a", x0, y + 38, 24, room, soft, plain);
+            left(c, "change-up light, coolant and battery,", x0, y + 70, 24, room, soft, plain);
+            left(c, "and reads engine fault codes.", x0, y + 102, 24, room, soft, plain);
+            left(c, "Tap Demo to see how it looks.", x0, y + 146, 24, room, text, bold);
+            return;
+        }
+        left(c, "Fault codes: " + m.codeState, x0, y, 28, room, text, bold);
+        int n = m.stored.size() + m.pending.size(), max = wide ? 4 : 9;
         for (int i = 0; i < Math.min(n, max); i++) {
             boolean s = i < m.stored.size();
             String code = s ? m.stored.get(i) : m.pending.get(i - m.stored.size());
-            float y = 126 + i * 42;
+            float ly = y + 40 + i * 36;
             if (i == max - 1 && n > max) {
-                text(c, "and " + (n - i) + " more", 16, y, 23, DIM, Paint.Align.LEFT, plain);
+                text(c, "and " + (n - i) + " more", x0, ly, 23, soft, Paint.Align.LEFT, plain);
                 break;
             }
-            text(c, code, 16, y, 27, s ? RED : AMBER, Paint.Align.LEFT, bold);
-            fit(c, (s ? "" : "Pending: ") + Obd.describe(code), 110, y, 22, 15, W - 126, TEXT, Paint.Align.LEFT, plain);
+            text(c, code, x0, ly, 25, s ? RED : ACCENT, Paint.Align.LEFT, bold);
+            left(c, (s ? "" : "Pending: ") + Obd.describe(code), x0 + 96, ly, 22, room - 96, text, plain);
         }
-        if (n == 0) {
-            fit(c, "Read asks the car for engine fault codes.", 16, 128, 22, 15, W - 32, DIM, Paint.Align.LEFT, plain);
-            fit(c, "Clear wipes them and resets the car's emissions self-checks.", 16, 160, 22, 15, W - 32, DIM, Paint.Align.LEFT, plain);
-        }
-        float w = (W - 44) / 2, y = H - 60 - 78;
-        button(c, CODES_READ, "READ CODES", 16, y, w, 66, true);
-        button(c, CODES_CLEAR, m.clearArmed ? "TAP AGAIN TO CLEAR" : "CLEAR CODES", 28 + w, y, w, 66, false);
-    }
-
-    private void menu(Canvas c, boolean wide) {
-        int cols = wide ? 5 : 2, rows = wide ? 3 : 7;
-        float top = 50, w = (W - 32 - 10 * (cols - 1)) / cols, h = (H - 72 - top - 10 * (rows - 1)) / rows;
-        for (int i = 0; i < 13; i++) {
-            float x = 16 + i % cols * (w + 10), y = top + i / cols * (h + 10);
-            String a, b;
-            switch (i) {
-                case 0: a = "OBD2 PLUG"; b = m.plug; break;
-                case 1: a = "DEMO"; b = m.demo ? "On" : "Off"; break;
-                case 2: a = "SPEED IN"; b = m.mph ? "mph" : "km/h"; break;
-                case 3: a = "RED LINE"; b = m.redline + " rpm"; break;
-                case 4: a = "SPEED ALERT"; b = m.alertAt == 0 ? "Off" : m.alertAt + (m.mph ? " mph" : " km/h"); break;
-                case 5: a = "COLOURS"; b = m.look == 0 ? "Amber" : m.look == 1 ? "White" : "Night"; break;
-                case 6: a = "PHONE MOUNT"; b = m.mount; break;
-                case 7: a = "OTHER APPS"; b = "Open"; break;
-                case 8: a = "UPDATE, NOW " + m.version; b = m.update; break;
-                case 9: a = "WI-FI"; b = m.wifi; break;
-                case 10: a = "BLUETOOTH DATA"; b = m.phone; break;
-                case 12: a = "SHIFT LIGHT"; b = m.shiftAt == 0 ? "Off" : m.shiftAt + " rpm"; break;
-                default: a = "START-UP SCREEN"; b = m.home ? "Dash" : "Set to Dash";
-            }
-            box(c, x, y, w, h, pressed == PLUG + i ? KEY_DOWN : KEY);
-            fit(c, a, x + 14, y + 30, 17, 13, w - 24, DIM, Paint.Align.LEFT, plain);
-            fit(c, b, x + 14, y + h - 20, 32, 16, w - 24, (i == 8 && m.updateReady) || (i == 11 && !m.home) ? AMBER : TEXT, Paint.Align.LEFT, bold);
-            hit(PLUG + i, x, y, w, h);
-        }
+        float half = (room - 12) / 2;
+        button(c, CODES_READ, Icons.SEARCH, "Read codes", x0, y1 - 72, half, 72, true);
+        button(c, CODES_CLEAR, -1, m.clearArmed ? "Tap again to clear" : "Clear codes", x0 + half + 12, y1 - 72, half, 72, false);
     }
 
     private int find(float x, float y) {

@@ -13,6 +13,7 @@ import android.os.PowerManager;
 import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -21,7 +22,7 @@ import org.json.JSONObject;
 final class Radio implements MediaPlayer.OnPreparedListener, MediaPlayer.OnErrorListener, MediaPlayer.OnCompletionListener,
         MediaPlayer.OnInfoListener, AudioManager.OnAudioFocusChangeListener {
     static final int PRESETS = 8;
-    private static final int GIVE_UP = 4, START_MS = 25000;
+    private static final int GIVE_UP = 2, START_MS = 15000;
     private static final String[] SEARCH = {"https://de1.api.radio-browser.info", "https://fi1.api.radio-browser.info"};
     // Plain http and MP3 where the station has it, since that suits this phone best.
     private static final String[] DEFAULTS = {
@@ -53,6 +54,10 @@ final class Radio implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
     private final WifiManager.WifiLock lock;
     final List<Station> stations = new ArrayList<Station>();
     private Station now;
+    /** Which button started it, or -1. */
+    private int slot = -1;
+    /** Other addresses for the same station, once looked up. */
+    private List<Station> others;
     private MediaPlayer mp;
     private boolean ready, everReady, resume;
     private int fails;
@@ -108,13 +113,16 @@ final class Radio implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
     Station current() { return now; }
 
     int preset() {
+        if (slot >= 0) return slot;
         for (int i = 0; i < stations.size(); i++) if (stations.get(i).url.equals(now.url)) return i;
         return -1;
     }
 
     void play(Station s) {
         now = s;
-        int i = preset();
+        slot = -1;
+        others = null;
+        int i = slot = preset();
         if (i >= 0) prefs.edit().putInt("station", i).apply();
         prefs.edit().putBoolean("radioLast", true).apply();
         Player.get(app).pause();
@@ -166,7 +174,8 @@ final class Radio implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
         mp.setOnCompletionListener(this);
         mp.setOnInfoListener(this);
         try {
-            mp.setDataSource(now.url.startsWith("https:") ? relay.serve(now.url) : now.url);
+            // Even an http address can lead to an https one, which only the relay can follow. A playlist has to go direct.
+            mp.setDataSource(now.url.contains(".m3u8") ? now.url : relay.serve(now.url));
             mp.prepareAsync();
             handler.postDelayed(tooSlow, START_MS);
         } catch (Exception e) {
@@ -177,13 +186,52 @@ final class Radio implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
     private void failed() {
         release();
         if (!on) return;
-        if (++fails >= GIVE_UP && !everReady && Net.online(app)) {
-            stop();
-            state = "This station won't play";
+        if (++fails >= (others == null ? GIVE_UP : 1) && !everReady && Net.online(app)) {
+            tryAnother();
             return;
         }
         state = everReady ? "Reconnecting" : "Trying again";
         handler.postDelayed(retry, Math.min(15000, 1000L << Math.min(fails, 4)));
+    }
+
+    /** Stations move their streams, so when an address is dead this looks for a newer one for the same station. */
+    private void tryAnother() {
+        final Station wanted = now;
+        if (others == null) {
+            state = "Looking for a better link";
+            new Thread("radio-search") {
+                @Override public void run() {
+                    final List<Station> found = search(app, wanted.name);
+                    handler.post(new Runnable() {
+                        @Override public void run() {
+                            if (!on || now != wanted) return;
+                            others = found == null ? new ArrayList<Station>() : sameStation(wanted, found);
+                            tryAnother();
+                        }
+                    });
+                }
+            }.start();
+        } else if (others.isEmpty()) {
+            stop();
+            state = "Can't connect. Try another station";
+        } else {
+            now = others.remove(0);
+            fails = 0;
+            connect();
+        }
+    }
+
+    static List<Station> sameStation(Station wanted, List<Station> found) {
+        List<Station> out = new ArrayList<Station>();
+        for (Station s : found)
+            if (out.size() < 5 && plain(s.name).equals(plain(wanted.name)) && !s.url.equals(wanted.url)) out.add(new Station(wanted.name, s.url));
+        return out;
+    }
+
+    /** "Heart UK (128k)" and "Heart London" are both Heart, but "Heart 80s" is not. */
+    private static String plain(String name) {
+        return name.toLowerCase(Locale.UK).replaceAll("\\(.*?\\)|\\[.*?\\]", " ")
+                .replaceAll("\\b(uk|london|radio(?! x\\b)|fm|am|dab|live|mp3|aac|\\d+(\\.\\d+)?( ?(k|kbps))?)\\b", " ").replaceAll("[^a-z0-9]", "");
     }
 
     private void release() {
@@ -208,6 +256,8 @@ final class Radio implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
         handler.removeCallbacks(tooSlow);
         ready = everReady = true;
         fails = 0;
+        // This address works where the old one did not, so the button keeps it.
+        if (slot >= 0 && !stations.get(slot).url.equals(now.url)) save(slot, now);
         state = "Playing";
         p.start();
     }

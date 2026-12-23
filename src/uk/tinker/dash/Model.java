@@ -5,22 +5,25 @@ import java.util.List;
 
 /** Everything one screen refresh needs. Plain Java. NaN means "not known". */
 final class Model {
-    static final int DRIVE = 0, RADIO = 1, MUSIC = 2, GFORCE = 3, TRIP = 4, CODES = 5, MENU = 6;
+    static final int DRIVE = 0, RADIO = 1, MUSIC = 2, DRIVES = 3, MENU = 4, ENGINE = 5;
     int page;
     boolean demo, mph = true;
-    /** 0 amber, 1 white, 2 night. */
-    int look;
+    /** hasPlug: one has been chosen, connected or not. */
+    boolean night, hasPlug;
     /** Revs at which to change up, or 0 for no shift light. */
     int shiftAt;
     boolean shifting, flash;
     float kmh = Float.NaN, rpm = Float.NaN, coolant = Float.NaN, volts = Float.NaN, load = Float.NaN,
-            fuel = Float.NaN, intake = Float.NaN, heading = Float.NaN, altitude = Float.NaN, gpsAccuracy = Float.NaN;
-    String source = "", link = "", clock = "";
+            fuel = Float.NaN, intake = Float.NaN;
+    String link = "", clock = "";
     int redline = 5500, alertAt;
-    float gForward, gRight, gPeak;
-    boolean gReady;
     Trip trip = new Trip();
-    boolean resetArmed, clearArmed;
+    boolean clearArmed, deleteArmed;
+    /** A drive is being saved now. */
+    boolean recording;
+    /** The saved drive on show, or null, and its place counted from the newest. */
+    Drive drive;
+    int driveAt, driveCount;
     String codeState = "";
     List<String> stored = Collections.emptyList(), pending = Collections.emptyList();
     String song = "", artist = "";

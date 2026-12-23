@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -14,24 +15,30 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.hardware.Sensor;
-import android.hardware.SensorEvent;
-import android.hardware.SensorEventListener;
-import android.hardware.SensorManager;
+import android.graphics.PorterDuff;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.media.AudioManager;
+import android.media.MediaScannerConnection;
 import android.media.ToneGenerator;
+import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.BatteryManager;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.provider.Settings;
+import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.TextView;
 import android.widget.Toast;
+import java.io.File;
+import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -39,8 +46,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-public final class MainActivity extends Activity implements DashView.Actions, SensorEventListener, LocationListener, Runnable {
-    private static final int FRAME_MS = 100;
+public final class MainActivity extends Activity implements DashView.Actions, LocationListener, Runnable {
+    private static final int FRAME_MS = 100, ORANGE = 0xFFFF9500;
     private static final int[] REDLINES = {4500, 5000, 5500, 6000, 6500, 7000, 7500, 8000};
     private static final int[] SHIFTS = {0, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500};
     private static final int[] ALERTS_MPH = {0, 20, 30, 40, 50, 60, 70};
@@ -49,7 +56,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     private final Handler handler = new Handler();
     private final SimpleDateFormat time = new SimpleDateFormat("HH:mm", Locale.UK);
     private final Car car = new Car();
-    private final GForce g = new GForce();
     private final Trip trip = new Trip();
     private final Model m = new Model();
     private Demo demo = new Demo();
@@ -65,11 +71,10 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     private boolean wasOnline, busy;
     private long touchedAt;
     private ObdLink link;
-    private SensorManager sensors;
     private LocationManager gps;
     private ToneGenerator tone;
     private Location fix;
-    private long onlineAt, fixAt, last, demoStart, resetBy, clearBy, savedAt, hotBeepAt;
+    private long onlineAt, fixAt, last, demoStart, clearBy, deleteBy, savedAt, hotBeepAt;
     private boolean wasSpeeding, portrait, visible;
 
     private final BroadcastReceiver power = new BroadcastReceiver() {
@@ -89,14 +94,13 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         m.demo = prefs.getBoolean("demoOn", false);
         m.mph = prefs.getBoolean("mph", true);
-        m.look = prefs.getInt("look", 0);
+        m.night = prefs.getBoolean("night", false);
         m.shiftAt = prefs.getInt("shift", 5000);
         m.redline = prefs.getInt("redline", 5500);
         m.alertAt = prefs.getInt("alert", 0);
         portrait = prefs.getBoolean("portrait", false);
         trip.km = prefs.getFloat("tripKm", 0);
         trip.movingSec = prefs.getFloat("tripSec", 0);
-        trip.maxKmh = prefs.getFloat("tripMax", 0);
         player = Player.get(this);
         updater = new Updater(this);
         wifi = new Wifi(this);
@@ -109,7 +113,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         }
         view = new DashView(this, this);
         setContentView(view);
-        sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
         gps = (LocationManager) getSystemService(LOCATION_SERVICE);
         turn();
         light();
@@ -119,8 +122,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         super.onStart();
         visible = true;
         registerReceiver(power, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        Sensor s = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
-        if (s != null) sensors.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME);
         if (gps.getAllProviders().contains(LocationManager.GPS_PROVIDER))
             gps.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500, 0, this);
         try {
@@ -128,6 +129,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         } catch (RuntimeException e) {
             tone = null;  // no beeps, but the colours still warn
         }
+        BlackBox.showing = true;
+        BlackBox.start(this);
         wifi.start();
         phone.start();
         fmApp = findFm();
@@ -155,6 +158,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
 
     @Override protected void onStop() {
         visible = false;
+        BlackBox.showing = false;
+        BlackBox.rpm = Float.NaN;
         wifi.stop();
         phone.stop();
         handler.removeCallbacks(this);
@@ -162,7 +167,6 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         if (link != null) link.end();
         link = null;
         gps.removeUpdates(this);
-        sensors.unregisterListener(this);
         unregisterReceiver(power);
         if (tone != null) tone.release();
         tone = null;
@@ -175,7 +179,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     }
 
     @Override public void onBackPressed() {
-        if (m.page != Model.DRIVE) go(Model.DRIVE);
+        if (m.page == Model.ENGINE) go(Model.MENU);
+        else if (m.page != Model.DRIVE) go(Model.DRIVE);
         else if (!isHome()) super.onBackPressed();
     }
 
@@ -183,6 +188,52 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         ResolveInfo r = getPackageManager().resolveActivity(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
         return r != null && r.activityInfo.packageName.equals(getPackageName());
+    }
+
+    private void openDrive(final int at) {
+        deleteBy = 0;
+        new AsyncTask<Void, Void, Drive>() {
+            private int place, count;
+
+            @Override protected Drive doInBackground(Void... v) {
+                List<File> all = Drive.all(BlackBox.folder(MainActivity.this));
+                count = all.size();
+                place = Math.max(0, Math.min(at, count - 1));
+                try {
+                    return count == 0 ? null : Drive.read(all.get(place));
+                } catch (IOException e) {
+                    return null;
+                }
+            }
+
+            @Override protected void onPostExecute(Drive d) {
+                m.drive = d;
+                m.driveAt = place;
+                m.driveCount = count;
+            }
+        }.execute();
+    }
+
+    private void openMap() {
+        if (m.drive == null) return;
+        String at = String.format(Locale.US, "%.6f,%.6f", m.drive.lat, m.drive.lon);
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:" + at + "?q=" + at)));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "This phone has no map app", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void deleteDrive(long now) {
+        if (m.drive == null) return;
+        if (m.drive.file.equals(BlackBox.current())) {
+            Toast.makeText(this, "This drive is still being saved", Toast.LENGTH_SHORT).show();
+        } else if (now >= deleteBy) {
+            deleteBy = now + 4000;
+        } else {
+            m.drive.file.delete();
+            openDrive(m.driveAt);
+        }
     }
 
     /** Android won't let an app make itself the start-up screen. It asks which one to use when home is pressed. */
@@ -198,7 +249,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
 
     private void go(int page) {
         m.page = page;
-        resetBy = clearBy = 0;
+        clearBy = deleteBy = 0;
+        if (page == Model.DRIVES) openDrive(0);
     }
 
     private void findSongs() {
@@ -207,6 +259,17 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
 
             @Override protected void onPostExecute(List<Player.Song> s) { player.use(s); }
         }.execute();
+    }
+
+    /** Asks Android to look for new music, then fetches its list. */
+    private void rescan() {
+        Toast.makeText(this, "Looking for songs", Toast.LENGTH_SHORT).show();
+        String[] places = {Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC).getPath(),
+            Environment.getExternalStorageDirectory().getPath()};
+        MediaScannerConnection.scanFile(this, places, null, null);
+        handler.postDelayed(new Runnable() {
+            @Override public void run() { findSongs(); }
+        }, 3000);
     }
 
     private void connect() {
@@ -227,13 +290,12 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
 
     private void light() {
         WindowManager.LayoutParams p = getWindow().getAttributes();
-        p.screenBrightness = m.look == 2 ? 0.06f : 1f;
+        p.screenBrightness = m.night ? 0.06f : 1f;
         getWindow().setAttributes(p);
     }
 
     private void saveTrip() {
-        prefs.edit().putFloat("tripKm", (float) trip.km).putFloat("tripSec", (float) trip.movingSec)
-                .putFloat("tripMax", trip.maxKmh).apply();
+        prefs.edit().putFloat("tripKm", (float) trip.km).putFloat("tripSec", (float) trip.movingSec).apply();
     }
 
     /** One refresh, ten times a second. */
@@ -255,8 +317,16 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
             saveTrip();
         }
         m.clock = time.format(new Date());
-        m.resetArmed = now < resetBy;
         m.clearArmed = now < clearBy;
+        m.deleteArmed = now < deleteBy;
+        BlackBox.rpm = car.get(Obd.RPM);
+        File saving = BlackBox.current();
+        m.recording = saving != null;
+        // The distance on the main screen starts again by itself with each new drive.
+        if (saving != null && !saving.getName().equals(prefs.getString("drive", ""))) {
+            prefs.edit().putString("drive", saving.getName()).apply();
+            trip.reset();
+        }
         Player.Song s = player.current();
         m.songCount = player.songs.size();
         m.song = s == null ? "" : s.title;
@@ -266,6 +336,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         m.playing = player.playing;
         m.shuffle = player.shuffle;
         m.plug = prefs.getString("plugName", "Choose");
+        m.hasPlug = prefs.contains("plug");
         wifi.tick(now);
         if (now - onlineAt > 2000) {
             onlineAt = now;
@@ -299,20 +370,10 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         m.fuel = car.get(Obd.FUEL);
         m.intake = car.get(Obd.INTAKE);
         boolean fresh = fix != null && now - fixAt < 3000;
-        m.gpsAccuracy = fresh && fix.hasAccuracy() ? fix.getAccuracy() : Float.NaN;
-        m.altitude = fresh && fix.hasAltitude() ? (float) fix.getAltitude() : Float.NaN;
-        // GPS direction is meaningless when standing still.
-        m.heading = fresh && fix.hasBearing() && fix.getSpeed() > 1.5f ? fix.getBearing() : Float.NaN;
         m.kmh = car.get(Obd.SPEED);
-        m.source = "OBD";
         if (Float.isNaN(m.kmh)) {
-            m.source = "GPS";
             if (fresh && fix.hasSpeed()) m.kmh = fix.getSpeed() < 0.7f ? 0 : fix.getSpeed() * 3.6f;
         }
-        m.gForward = g.forward;
-        m.gRight = g.right;
-        m.gPeak = g.peak;
-        m.gReady = g.zeroed;
         m.link = car.link;
         m.stored = car.stored();
         m.pending = car.pending();
@@ -339,21 +400,19 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
             else radio.play(radio.stations.get(i));
             return;
         }
-        if (id < DashView.PAGES) {
+        if (id < DashView.TABS) {
             go(id);
             return;
         }
         long now = Car.now();
         SharedPreferences.Editor e = prefs.edit();
         switch (id) {
-            case DashView.TRIP_RESET:
-                if (now < resetBy) {
-                    m.trip.reset();
-                    resetBy = 0;
-                    saveTrip();
-                } else resetBy = now + 4000;
-                break;
-            case DashView.G_ZERO: g.zero(); break;
+            case DashView.OLDER: openDrive(m.driveAt + 1); break;
+            case DashView.NEWER: openDrive(m.driveAt - 1); break;
+            case DashView.MAP: openMap(); break;
+            case DashView.DELETE: deleteDrive(now); break;
+            case DashView.RESCAN: rescan(); break;
+            case DashView.ENGINE: go(Model.ENGINE); break;
             case DashView.CODES_READ:
                 if (m.demo) demo.read();
                 else if (link == null) car.setCodeState("Choose your plug in Menu first");
@@ -395,8 +454,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
                 e.putInt("alert", m.alertAt).apply();
                 break;
             case DashView.NIGHT:
-                m.look = (m.look + 1) % 3;
-                e.putInt("look", m.look).apply();
+                m.night = !m.night;
+                e.putBoolean("night", m.night).apply();
                 light();
                 break;
             case DashView.MOUNT:
@@ -456,6 +515,19 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         }
     }
 
+    /** Shows a list or question with Android's blue swapped for the app's orange. */
+    private void show(AlertDialog d) {
+        d.show();
+        View title = d.findViewById(getResources().getIdentifier("alertTitle", "id", "android"));
+        if (title instanceof TextView) ((TextView) title).setTextColor(ORANGE);
+        View line = d.findViewById(getResources().getIdentifier("titleDivider", "id", "android"));
+        if (line != null) line.setBackgroundColor(ORANGE);
+        if (d.getListView() == null) return;
+        StateListDrawable press = new StateListDrawable();
+        press.addState(new int[]{android.R.attr.state_pressed}, new ColorDrawable(ORANGE));
+        d.getListView().setSelector(press);
+    }
+
     private void findStation() {
         final EditText box = new EditText(this);
         box.setHint("Station name");
@@ -469,7 +541,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
                     }
                 }).setNegativeButton("Cancel", null).create();
         d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-        d.show();
+        if (box.getBackground() != null) box.getBackground().setColorFilter(ORANGE, PorterDuff.Mode.SRC_ATOP);
+        show(d);
     }
 
     private void search(final String q) {
@@ -489,22 +562,22 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     private void pickStation(final List<Radio.Station> found) {
         String[] names = new String[found.size()];
         for (int i = 0; i < names.length; i++) names[i] = found.get(i).name;
-        new AlertDialog.Builder(this).setTitle("Play").setItems(names, new DialogInterface.OnClickListener() {
+        show(new AlertDialog.Builder(this).setTitle("Play").setItems(names, new DialogInterface.OnClickListener() {
             @Override public void onClick(DialogInterface d, int i) {
                 radio.play(found.get(i));
                 if (radio.preset() < 0) keepStation(found.get(i));
             }
-        }).show();
+        }).create());
     }
 
     private void keepStation(final Radio.Station s) {
-        new AlertDialog.Builder(this).setTitle("Swap a button for " + s.name + "?")
+        show(new AlertDialog.Builder(this).setTitle("Swap a button for " + s.name + "?")
                 .setItems(m.stations, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int i) {
                         radio.save(i, s);
                         nameStations();
                     }
-                }).setNegativeButton("Just play it", null).show();
+                }).setNegativeButton("Just play it", null).create());
     }
 
     private void pickPhone() {
@@ -512,12 +585,12 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         String[] names = new String[found.size() + 1];
         for (int i = 0; i < found.size(); i++) names[i] = PhoneLink.name(found.get(i));
         names[found.size()] = "Pair a phone…";
-        new AlertDialog.Builder(this).setTitle("Get online through").setItems(names, new DialogInterface.OnClickListener() {
+        show(new AlertDialog.Builder(this).setTitle("Get online through").setItems(names, new DialogInterface.OnClickListener() {
             @Override public void onClick(DialogInterface d, int i) {
                 if (i == found.size()) startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
                 else phone.use(found.get(i));
             }
-        }).show();
+        }).create());
     }
 
     private void update() {
@@ -552,7 +625,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         String[] names = new String[found.size() + 1];
         for (int i = 0; i < found.size(); i++) names[i] = name(found.get(i));
         names[found.size()] = "Pair a new plug…";
-        new AlertDialog.Builder(this).setTitle("Choose your OBD2 plug")
+        show(new AlertDialog.Builder(this).setTitle("Choose your OBD2 plug")
                 .setItems(names, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int i) {
                         if (i == found.size()) {
@@ -563,7 +636,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
                                 .putString("plugName", name(found.get(i))).apply();
                         setDemo(false);
                     }
-                }).show();
+                }).create());
     }
 
     private static String name(BluetoothDevice d) { return d.getName() == null ? d.getAddress() : d.getName(); }
@@ -577,12 +650,12 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
             Player.Song s = list.get(i);
             names[i] = s.artist.length() == 0 ? s.title : s.title + ", " + s.artist;
         }
-        new AlertDialog.Builder(this).setTitle("Songs").setItems(names, new DialogInterface.OnClickListener() {
+        show(new AlertDialog.Builder(this).setTitle("Songs").setItems(names, new DialogInterface.OnClickListener() {
             @Override public void onClick(DialogInterface d, int i) {
                 for (int n = 0; n < player.songs.size(); n++)
                     if (player.songs.get(n).id == list.get(i).id) { player.play(n); return; }
             }
-        }).show();
+        }).create());
     }
 
     private void pickApp() {
@@ -593,7 +666,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         Collections.sort(apps, new ResolveInfo.DisplayNameComparator(pm));
         String[] names = new String[apps.size()];
         for (int i = 0; i < names.length; i++) names[i] = apps.get(i).loadLabel(pm).toString();
-        new AlertDialog.Builder(this).setTitle("Other apps").setItems(names, new DialogInterface.OnClickListener() {
+        show(new AlertDialog.Builder(this).setTitle("Other apps").setItems(names, new DialogInterface.OnClickListener() {
             @Override public void onClick(DialogInterface d, int i) {
                 ActivityInfo a = apps.get(i).activityInfo;
                 try {
@@ -603,14 +676,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
                     Toast.makeText(MainActivity.this, "That app would not open", Toast.LENGTH_SHORT).show();
                 }
             }
-        }).show();
+        }).create());
     }
-
-    @Override public void onSensorChanged(SensorEvent e) {
-        g.sample(e.values[0], e.values[1], e.values[2]);
-    }
-
-    @Override public void onAccuracyChanged(Sensor s, int a) { }
 
     @Override public void onLocationChanged(Location l) {
         fix = l;

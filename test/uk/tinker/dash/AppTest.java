@@ -30,8 +30,8 @@ public class AppTest {
         View v = ((ViewGroup) a.findViewById(android.R.id.content)).getChildAt(0);
         v.layout(0, 0, 800, 480);
         for (int demo = 0; demo < 2; demo++) {
-            for (int page = 0; page < DashView.PAGES; page++) {
-                a.tap(page);
+            for (int page = 0; page < Model.ENGINE + 1; page++) {
+                a.tap(page == Model.ENGINE ? DashView.ENGINE : page);
                 a.run();
                 v.draw(new Canvas(Bitmap.createBitmap(800, 480, Bitmap.Config.ARGB_8888)));
             }
@@ -40,8 +40,6 @@ public class AppTest {
                 a.tap(id);
                 a.run();
             }
-            a.tap(DashView.TRIP_RESET);
-            a.tap(DashView.TRIP_RESET);
             a.tap(DashView.DEMO);
         }
         Location l = new Location("gps");
@@ -55,6 +53,40 @@ public class AppTest {
         c.start().resume();
         a.run();
         c.pause().stop().destroy();
+    }
+
+    @Test public void savesADriveAndShowsIt() throws Exception {
+        org.robolectric.android.controller.ServiceController<BlackBox> s = Robolectric.buildService(BlackBox.class);
+        BlackBox b = s.create().startCommand(0, 1).get();
+        assertNull(BlackBox.current());
+        for (int i = 0; i < 60; i++) {
+            Location l = new Location("gps");
+            l.setLatitude(52 + i * 0.0002);
+            l.setLongitude(-1);
+            l.setSpeed(20);
+            l.setAccuracy(5);
+            l.setElapsedRealtimeNanos((100 + i) * 1000000000L);
+            b.onLocationChanged(l);
+        }
+        java.io.File f = BlackBox.current();
+        assertNotNull(f);
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible().get();
+        View v = ((ViewGroup) a.findViewById(android.R.id.content)).getChildAt(0);
+        v.layout(0, 0, 800, 480);
+        a.tap(Model.DRIVES);
+        for (int i = 0; i < 100; i++) {
+            Thread.sleep(10);
+            org.robolectric.shadows.ShadowLooper.runUiThreadTasks();
+            org.robolectric.Robolectric.flushBackgroundThreadScheduler();
+        }
+        a.run();
+        v.draw(new Canvas(Bitmap.createBitmap(800, 480, Bitmap.Config.ARGB_8888)));
+        a.tap(DashView.DELETE);
+        a.tap(DashView.DELETE);
+        assertTrue("a drive being saved can't be deleted", f.exists());
+        s.destroy();
+        assertNull(BlackBox.current());
+        assertEquals(1.29, Drive.read(f).km, 0.05);
     }
 
     @Test public void musicServiceStarts() {

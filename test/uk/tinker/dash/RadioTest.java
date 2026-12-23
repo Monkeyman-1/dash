@@ -35,6 +35,17 @@ public class RadioTest {
         assertTrue(Radio.parse("[]").isEmpty());
     }
 
+    @Test public void findsOtherAddressesForTheSameStation() {
+        List<Radio.Station> found = new ArrayList<Radio.Station>();
+        for (String n : new String[]{"Heart UK", "Heart 80s", "Heart London 106.2 FM", "Heart (128k)", "Hearts", "Heart Dance", "Radio X", "Heart"})
+            found.add(new Radio.Station(n, "http://a/" + n));
+        StringBuilder b = new StringBuilder();
+        for (Radio.Station s : Radio.sameStation(new Radio.Station("Heart", "http://a/Heart"), found)) b.append(s.url.substring(9)).append('|');
+        assertEquals("Heart UK|Heart London 106.2 FM|Heart (128k)|", b.toString());
+        found.add(new Radio.Station("Radio X UK", "http://b"));
+        assertEquals(2, Radio.sameStation(new Radio.Station("Radio X", "http://c"), found).size());
+    }
+
     @Test public void savesAChosenStation() {
         Radio r = Radio.get(c);
         assertEquals(8, r.stations.size());

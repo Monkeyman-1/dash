@@ -33,34 +33,13 @@ public class CoreTest {
         assertEquals("Misfire, cylinder 3", Obd.describe("P0303"));
     }
 
-    @Test public void levelsAndAxes() {
-        for (float tilt : new float[]{0, 0.3f, -0.4f}) {
-            // Upright phone, tipped back or forward: up is mostly y. A real push forward is felt level with the road.
-            float uy = (float) Math.cos(tilt), uz = (float) Math.sin(tilt);
-            GForce g = new GForce();
-            for (int i = 0; i < 25; i++) g.sample(0, 9.81f * uy, 9.81f * uz);
-            assertTrue(g.zeroed);
-            float a = 9.80665f * 0.3f;
-            for (int i = 0; i < 100; i++) g.sample(0, 9.81f * uy + a * uz, 9.81f * uz - a * uy);
-            assertEquals(0.3f, g.forward, 0.01);
-            assertEquals(0f, g.right, 0.01);
-            for (int i = 0; i < 100; i++) g.sample(a, 9.81f * uy, 9.81f * uz);
-            assertEquals(0.3f, g.right, 0.01);
-        }
-        // On its side: device x points up, the screen still faces the driver, so the driver's right is device -y.
-        GForce g = new GForce();
-        for (int i = 0; i < 25; i++) g.sample(9.81f, 0, 0);
-        for (int i = 0; i < 100; i++) g.sample(9.81f, -9.80665f * 0.3f, 0);
-        assertEquals(0.3f, g.right, 0.01);
-    }
-
     @Test public void tripAddsUp() {
         Trip t = new Trip();
         for (int i = 0; i < 36000; i++) t.tick(60, 0.1);
         t.tick(60, 500);
         t.tick(Float.NaN, 0.1);
         assertEquals(60, t.km, 0.01);
-        assertEquals(60, t.average(), 0.01);
+        assertEquals(3600, t.movingSec, 0.1);
     }
 
     @Test public void oldReadingsVanish() throws Exception {
