@@ -1,7 +1,7 @@
 # Dash
 Car dashboard and home screen for a Vodafone Smart First 6 (Android 4.4.2). Package `uk.tinker.dash`.
 
-**[Download the newest version](https://raw.githubusercontent.com/Monkeyman-1/dash/updates/dash.apk)**
+**[Download the newest version](https://github.com/Monkeyman-1/dash/raw/refs/heads/updates/dash.apk)**
 
 - Build: `ANDROID19=android-all-4.4_r1-robolectric-r2.jar KEYSTORE=... KEYPASS=... ./build.sh` (needs are listed in the script).
 - Test: `./test.sh` after a build.
