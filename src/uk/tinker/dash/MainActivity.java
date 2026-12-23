@@ -61,6 +61,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
     private DashCam cam;
     private Player player;
     private Updater updater;
+    private Wifi wifi;
     private ObdLink link;
     private SensorManager sensors;
     private LocationManager gps;
@@ -97,6 +98,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         cam = new DashCam(this);
         player = Player.get(this);
         updater = new Updater(this);
+        wifi = new Wifi(this);
         try {
             m.version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (PackageManager.NameNotFoundException e) {
@@ -130,6 +132,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         } catch (RuntimeException e) {
             tone = null;  // no beeps, but the colours still warn
         }
+        wifi.start();
         demoStart = Car.now();
         last = 0;
         connect();
@@ -138,8 +141,14 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         handler.post(this);
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        m.home = isHome();
+    }
+
     @Override protected void onStop() {
         visible = false;
+        wifi.stop();
         handler.removeCallbacks(this);
         saveTrip();
         recording = false;
@@ -173,6 +182,17 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         ResolveInfo r = getPackageManager().resolveActivity(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
         return r != null && r.activityInfo.packageName.equals(getPackageName());
+    }
+
+    /** Android won't let an app make itself the start-up screen. It asks which one to use when home is pressed. */
+    private void chooseHome() {
+        if (isHome()) {
+            Toast.makeText(this, "Dash already starts with the phone", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(this, "Pick Dash, then Always", Toast.LENGTH_LONG).show();
+        startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     private void go(int page) {
@@ -256,7 +276,9 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         m.recording = cam.recording;
         m.camState = cam.state;
         m.plug = prefs.getString("plugName", "Choose");
+        if (wifi.tick(now)) updater.connected(now);
         updater.tick(now);
+        m.wifi = wifi.state;
         m.update = updater.state;
         m.updateReady = updater.ready();
         m.mount = portrait ? "Upright" : "Sideways";
@@ -382,6 +404,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
                 break;
             case DashView.APPS: pickApp(); break;
             case DashView.UPDATE: update(); break;
+            case DashView.WIFI: startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)); break;
+            case DashView.HOME: chooseHome(); break;
             default:
         }
     }

@@ -19,9 +19,10 @@ if [ -f version.json ]; then
 fi
 rm -f dash-*.apk
 cp ../../dash.apk "dash-$name.apk"
+cp ../../dash.apk dash.apk  # always the newest, for installing by hand
 printf '{"code": %s, "name": "%s", "file": "dash-%s.apk", "sha256": "%s"}\n' \
     "$code" "$name" "$name" "$(sha256sum "dash-$name.apk" | cut -d' ' -f1)" > version.json
-git add -A
+git add -Af
 git commit -qm "Dash $name" ${TRAILER:+-m "$TRAILER"}
 git push -q origin updates
 echo "Published $name"

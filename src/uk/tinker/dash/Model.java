@@ -26,7 +26,8 @@ final class Model {
     String plug = "", mount = "";
     boolean camSound;
     String update = "", version = "";
-    boolean updateReady;
+    boolean updateReady, home;
+    String wifi = "";
 
     float speed(float k) { return mph ? k * 0.621371f : k; }
 

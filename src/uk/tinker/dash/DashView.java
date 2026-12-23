@@ -15,7 +15,7 @@ final class DashView extends View {
 
     static final int NAV = 0, TRIP_RESET = 20, G_ZERO = 21, CODES_READ = 22, CODES_CLEAR = 23, REC = 24,
             PREV = 30, PLAY = 31, NEXT = 32, SHUFFLE = 33, SONGS = 34,
-            PLUG = 40, DEMO = 41, UNITS = 42, REDLINE = 43, ALERT = 44, NIGHT = 45, MOUNT = 46, SOUND = 47, APPS = 48, UPDATE = 49;
+            PLUG = 40, DEMO = 41, UNITS = 42, REDLINE = 43, ALERT = 44, NIGHT = 45, MOUNT = 46, SOUND = 47, APPS = 48, UPDATE = 49, WIFI = 50, HOME = 51;
 
     private static final int BG = 0xFF050908, PANEL = 0xFF0C1615, GHOST = 0xFF0D1F1D, GLOW = 0xFF86F5DC,
             TEXT = 0xFFE6F4F0, DIM = 0xFF83A8A1, AMBER = 0xFFFFB21A, RED = 0xFFFF5145;
@@ -396,9 +396,9 @@ final class DashView extends View {
     }
 
     private void menu(Canvas c, boolean wide) {
-        int cols = wide ? 5 : 2, rows = wide ? 2 : 5;
+        int cols = wide ? 4 : 2, rows = wide ? 3 : 6;
         float top = 50, w = (W - 32 - 10 * (cols - 1)) / cols, h = (H - 72 - top - 10 * (rows - 1)) / rows;
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 12; i++) {
             float x = 16 + i % cols * (w + 10), y = top + i / cols * (h + 10);
             String a, b;
             switch (i) {
@@ -411,11 +411,13 @@ final class DashView extends View {
                 case 6: a = "PHONE MOUNT"; b = m.mount; break;
                 case 7: a = "CAMERA SOUND"; b = m.camSound ? "On" : "Off"; break;
                 case 8: a = "OTHER APPS"; b = "Open"; break;
-                default: a = "UPDATE, NOW " + m.version; b = m.update;
+                case 9: a = "UPDATE, NOW " + m.version; b = m.update; break;
+                case 10: a = "WI-FI"; b = m.wifi; break;
+                default: a = "START-UP SCREEN"; b = m.home ? "Dash" : "Set to Dash";
             }
             box(c, x, y, w, h, pressed == PLUG + i ? 0xFF24413D : 0xFF152927);
             fit(c, a, x + 14, y + 30, 17, 13, w - 24, DIM, Paint.Align.LEFT, plain);
-            fit(c, b, x + 14, y + h - 20, 32, 16, w - 24, i == 9 && m.updateReady ? AMBER : TEXT, Paint.Align.LEFT, bold);
+            fit(c, b, x + 14, y + h - 20, 32, 16, w - 24, (i == 9 && m.updateReady) || (i == 11 && !m.home) ? AMBER : TEXT, Paint.Align.LEFT, bold);
             hit(PLUG + i, x, y, w, h);
         }
     }

@@ -71,6 +71,11 @@ class Updater {
         if (ready == null && (checkedAt == 0 || now - checkedAt > EVERY_MS) && onWifi()) check();
     }
 
+    /** A connection just came up, so look now unless a check has only just run. */
+    void connected(long now) {
+        if (ready == null && (checkedAt == 0 || now - checkedAt > 60000 || !state.equals("Up to date"))) check();
+    }
+
     synchronized void check() {
         if (worker != null && worker.isAlive()) return;
         checkedAt = Car.now();
