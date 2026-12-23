@@ -8,7 +8,7 @@ import android.graphics.RectF;
 /** Small pictures, drawn on a 24 by 24 grid centred on nought. */
 final class Icons {
     static final int DIAL = 0, RADIO = 1, NOTE = 2, ROUTE = 3, MENU = 4, DOWN = 5, APPS = 6, HALF = 7, PHONE = 8, WARN = 9, WIFI = 10,
-            LINK = 11, HOME = 12, PLUG = 13, PLAY = 14, PAUSE = 15, STOP = 16, BACK = 17, NEXT = 18, SEARCH = 19, MIX = 20, LIST = 21, PIN = 22;
+            LINK = 11, HOME = 12, PLUG = 13, PLAY = 14, PAUSE = 15, STOP = 16, BACK = 17, NEXT = 18, SEARCH = 19, MIX = 20, LIST = 21, PIN = 22, BRUSH = 23;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private final Path path = new Path();
@@ -142,6 +142,12 @@ final class Icons {
                     dot(-9, i * 7, 1.6f);
                     line(-4, i * 7, 10, i * 7);
                 }
+                break;
+            case BRUSH:
+                line(9, -9, 0, 1);
+                line(9.5f, -8, 1.5f, 2.5f);
+                dot(-3, 4.5f, 4);
+                line(-3, 7, -9, 9);
                 break;
             default:
                 ring(0, -3, 6.5f);

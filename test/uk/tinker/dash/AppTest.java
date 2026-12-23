@@ -35,6 +35,12 @@ public class AppTest {
                 a.run();
                 v.draw(new Canvas(Bitmap.createBitmap(800, 480, Bitmap.Config.ARGB_8888)));
             }
+            a.tap(DashView.STYLE);
+            for (int i = 0; i < Style.ALL.length; i++) {
+                a.tap(DashView.LOOK + i);
+                a.run();
+                v.draw(new Canvas(Bitmap.createBitmap(800, 480, Bitmap.Config.ARGB_8888)));
+            }
             for (int id = 20; id <= DashView.FM; id++) {
                 if (id == DashView.DEMO) continue;
                 a.tap(id);

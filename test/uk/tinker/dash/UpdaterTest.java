@@ -22,6 +22,26 @@ public class UpdaterTest {
     private Updater u;
     private File dir;
     private PackageInfo mine, inside;
+    private boolean runs = true;
+    private int shell = Shell.VERSION;
+
+    private static java.security.PrivateKey key;
+    private static String cert;
+
+    /** A throwaway key and certificate, made fresh for each run. */
+    @BeforeClass public static void makeKey() throws Exception {
+        File f = File.createTempFile("dash", ".jks");
+        f.delete();
+        String tool = System.getProperty("java.home") + "/../bin/keytool";
+        if (!new File(tool).exists()) tool = "keytool";
+        assertEquals(0, new ProcessBuilder(tool, "-genkeypair", "-keyalg", "RSA", "-keysize", "2048", "-alias", "a", "-dname", "CN=t",
+                "-storetype", "JKS", "-keystore", f.getPath(), "-storepass", "secret", "-keypass", "secret").redirectErrorStream(true).start().waitFor());
+        java.security.KeyStore k = java.security.KeyStore.getInstance("JKS");
+        k.load(new FileInputStream(f), "secret".toCharArray());
+        key = (java.security.PrivateKey) k.getKey("a", "secret".toCharArray());
+        cert = new Signature(k.getCertificate("a").getEncoded()).toCharsString();
+        f.delete();
+    }
 
     @Before public void setUp() throws Exception {
         web = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -35,10 +55,12 @@ public class UpdaterTest {
         });
         web.start();
         c = RuntimeEnvironment.application;
-        mine = info(3, "aa");
+        mine = info(3, cert);
         pm().addPackage(mine);
         u = new Updater(c, "http://127.0.0.1:" + web.getAddress().getPort() + "/") {
             @Override PackageInfo read(File apk) { return inside; }
+
+            @Override boolean runs(File apk) { return runs; }
         };
         dir = c.getExternalFilesDir("update");
     }
@@ -59,8 +81,11 @@ public class UpdaterTest {
 
     private void publish(int code, String file, String body, String sha) throws Exception {
         files.put(file, body.getBytes("UTF-8"));
-        files.put("version.json", ("{\"code\":" + code + ",\"name\":\"0." + code + "\",\"file\":\"" + file
-                + "\",\"sha256\":\"" + sha + "\"}").getBytes("UTF-8"));
+        java.security.Signature s = java.security.Signature.getInstance("SHA256withRSA");
+        s.initSign(key);
+        s.update((code + "\n0." + code + "\n" + file + "\n" + sha + "\n" + shell + "\n").getBytes("UTF-8"));
+        files.put("version.json", ("{\"code\":" + code + ",\"name\":\"0." + code + "\",\"file\":\"" + file + "\",\"sha256\":\"" + sha
+                + "\",\"shell\":" + shell + ",\"sig\":\"" + Base64.getEncoder().encodeToString(s.sign()) + "\"}").getBytes("UTF-8"));
     }
 
     private static String sha(String s) throws Exception {
@@ -77,9 +102,10 @@ public class UpdaterTest {
         assertEquals("Up to date", u.fetch());
         assertFalse(u.ready());
         publish(4, "dash-0.4.apk", "newer", sha("newer"));
-        inside = info(4, "aa");
-        assertEquals("Install 0.4", u.fetch());
-        assertTrue(u.ready());
+        inside = info(4, cert);
+        assertEquals("Restart for 0.4", u.fetch());
+        assertTrue(u.ready() && u.quiet());
+        assertTrue(Shell.file(c, 4).exists());
         assertTrue(u.install().getDataString().endsWith("dash-0.4.apk"));
         web.stop(0);
         assertEquals("Can't reach GitHub", u.fetch());
@@ -95,6 +121,41 @@ public class UpdaterTest {
         assertEquals(0, dir.list().length);
         publish(4, "../dash-0.4.apk", "x", sha("x"));
         assertEquals("Bad version file", u.fetch());
+    }
+
+    @Test public void usesTheInstallerWhenItMust() throws Exception {
+        inside = info(4, cert);
+        shell++;
+        publish(4, "dash-0.4.apk", "deep", sha("deep"));
+        assertEquals("Install 0.4", u.fetch());
+        assertFalse(u.quiet());
+        shell--;
+        runs = false;
+        publish(4, "dash-0.4.apk", "deep", sha("deep"));
+        assertEquals("Install 0.4", u.fetch());
+        assertFalse("a version that can't run must not be left in place", Shell.file(c, 4).exists());
+    }
+
+    @Test public void refusesAForgedVersionFile() throws Exception {
+        inside = info(4, cert);
+        publish(4, "dash-0.4.apk", "real", sha("real"));
+        String real = new String(files.get("version.json"), "UTF-8");
+        files.put("dash-0.4.apk", "evil".getBytes());
+        files.put("version.json", real.replace(sha("real"), sha("evil")).getBytes("UTF-8"));
+        assertEquals("Wrong signature", u.fetch());
+        assertFalse(u.ready());
+        files.put("version.json", real.replaceAll(",\"sig.*", "}").getBytes("UTF-8"));
+        assertEquals("Bad version file", u.fetch());
+    }
+
+    @Test public void skipsAVersionThatCrashed() throws Exception {
+        inside = info(4, cert);
+        Shell.notes(c).edit().putInt("bad", 4).commit();
+        publish(4, "dash-0.4.apk", "x", sha("x"));
+        assertEquals("Waiting for a fix", u.fetch());
+        publish(5, "dash-0.5.apk", "y", sha("y"));
+        inside = info(5, cert);
+        assertEquals("Restart for 0.5", u.fetch());
     }
 
     @Test public void readsEveryRoot() throws Exception {

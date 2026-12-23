@@ -85,7 +85,7 @@ final class Net {
     private static synchronized SSLSocketFactory tls(Context c) throws Exception {
         if (tls != null) return tls;
         SSLContext s = SSLContext.getInstance("TLS", Conscrypt.newProvider());
-        s.init(null, trust(c.getAssets().open("roots.pem")).getTrustManagers(), null);
+        s.init(null, trust(Running.assets(c).open("roots.pem")).getTrustManagers(), null);
         return tls = s.getSocketFactory();
     }
 

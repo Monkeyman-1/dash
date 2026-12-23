@@ -1,7 +1,9 @@
 package uk.tinker.dash;
 
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.content.ActivityNotFoundException;
@@ -47,7 +49,7 @@ import java.util.List;
 import java.util.Locale;
 
 public final class MainActivity extends Activity implements DashView.Actions, LocationListener, Runnable {
-    private static final int FRAME_MS = 100, ORANGE = 0xFFFF9500;
+    private static final int FRAME_MS = 100;
     private static final int[] REDLINES = {4500, 5000, 5500, 6000, 6500, 7000, 7500, 8000};
     private static final int[] SHIFTS = {0, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500};
     private static final int[] ALERTS_MPH = {0, 20, 30, 40, 50, 60, 70};
@@ -95,6 +97,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
         m.demo = prefs.getBoolean("demoOn", false);
         m.mph = prefs.getBoolean("mph", true);
         m.night = prefs.getBoolean("night", false);
+        m.style = Math.min(prefs.getInt("style", 0), Style.ALL.length - 1);
         m.shiftAt = prefs.getInt("shift", 5000);
         m.redline = prefs.getInt("redline", 5500);
         m.alertAt = prefs.getInt("alert", 0);
@@ -106,11 +109,10 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
         wifi = new Wifi(this);
         phone = new PhoneLink(this);
         radio = Radio.get(this);
-        try {
-            m.version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (PackageManager.NameNotFoundException e) {
-            m.version = "";
-        }
+        m.version = Running.name(this);
+        String before = prefs.getString("version", m.version);
+        prefs.edit().putString("version", m.version).apply();
+        if (!before.equals(m.version)) Toast.makeText(this, "Updated to Dash " + m.version, Toast.LENGTH_LONG).show();
         view = new DashView(this, this);
         setContentView(view);
         gps = (LocationManager) getSystemService(LOCATION_SERVICE);
@@ -179,7 +181,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
     }
 
     @Override public void onBackPressed() {
-        if (m.page == Model.ENGINE) go(Model.MENU);
+        if (m.page >= Model.ENGINE) go(Model.MENU);
         else if (m.page != Model.DRIVE) go(Model.DRIVE);
         else if (!isHome()) super.onBackPressed();
     }
@@ -400,6 +402,11 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
             else radio.play(radio.stations.get(i));
             return;
         }
+        if (id >= DashView.LOOK && id < DashView.LOOK + Style.ALL.length) {
+            m.style = id - DashView.LOOK;
+            prefs.edit().putInt("style", m.style).apply();
+            return;
+        }
         if (id < DashView.TABS) {
             go(id);
             return;
@@ -413,6 +420,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
             case DashView.DELETE: deleteDrive(now); break;
             case DashView.RESCAN: rescan(); break;
             case DashView.ENGINE: go(Model.ENGINE); break;
+            case DashView.STYLE: go(Model.STYLE); break;
             case DashView.CODES_READ:
                 if (m.demo) demo.read();
                 else if (link == null) car.setCodeState("Choose your plug in Menu first");
@@ -485,12 +493,27 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
         m.stations = n;
     }
 
-    /** Brings Android's install question up by itself, once for each version, when nobody is using the phone. */
+    /** Puts an update on by itself when nobody is using the phone. If Android has to ask, it does so once for each version. */
     private void offerUpdate(long now) {
         if (!updater.ready() || busy || radio.on || player.playing || now - touchedAt < 15000 || moving(now)) return;
+        if (BlackBox.current() != null) return;
+        if (updater.quiet()) {
+            restart();
+            return;
+        }
         if (updater.waiting().equals(prefs.getString("offered", ""))) return;
         prefs.edit().putString("offered", updater.waiting()).apply();
         startActivity(updater.install());
+    }
+
+    /** Comes straight back as the new version. */
+    private void restart() {
+        saveTrip();
+        PendingIntent again = PendingIntent.getActivity(this, 0,
+                new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_CANCEL_CURRENT);
+        ((AlarmManager) getSystemService(ALARM_SERVICE)).set(AlarmManager.RTC, System.currentTimeMillis() + 300, again);
+        finish();
+        System.exit(0);
     }
 
     private boolean moving(long now) {
@@ -515,16 +538,17 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
         }
     }
 
-    /** Shows a list or question with Android's blue swapped for the app's orange. */
+    /** Shows a list or question with Android's blue swapped for the style's colour. */
     private void show(AlertDialog d) {
+        int color = Style.ALL[m.style].accent;
         d.show();
         View title = d.findViewById(getResources().getIdentifier("alertTitle", "id", "android"));
-        if (title instanceof TextView) ((TextView) title).setTextColor(ORANGE);
+        if (title instanceof TextView) ((TextView) title).setTextColor(color);
         View line = d.findViewById(getResources().getIdentifier("titleDivider", "id", "android"));
-        if (line != null) line.setBackgroundColor(ORANGE);
+        if (line != null) line.setBackgroundColor(color);
         if (d.getListView() == null) return;
         StateListDrawable press = new StateListDrawable();
-        press.addState(new int[]{android.R.attr.state_pressed}, new ColorDrawable(ORANGE));
+        press.addState(new int[]{android.R.attr.state_pressed}, new ColorDrawable(color));
         d.getListView().setSelector(press);
     }
 
@@ -541,7 +565,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
                     }
                 }).setNegativeButton("Cancel", null).create();
         d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-        if (box.getBackground() != null) box.getBackground().setColorFilter(ORANGE, PorterDuff.Mode.SRC_ATOP);
+        if (box.getBackground() != null) box.getBackground().setColorFilter(Style.ALL[m.style].accent, PorterDuff.Mode.SRC_ATOP);
         show(d);
     }
 
@@ -596,6 +620,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
     private void update() {
         if (!updater.ready()) updater.check();
         else if (!m.demo && m.kmh > 5) Toast.makeText(this, "Stop the car first", Toast.LENGTH_SHORT).show();
+        else if (updater.quiet()) restart();
         else startActivity(updater.install());
     }
 

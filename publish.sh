@@ -20,8 +20,15 @@ fi
 rm -f dash-*.apk
 cp ../../dash.apk "dash-$name.apk"
 cp ../../dash.apk dash.apk  # always the newest, for installing by hand
-printf '{"code": %s, "name": "%s", "file": "dash-%s.apk", "sha256": "%s"}\n' \
-    "$code" "$name" "$name" "$(sha256sum "dash-$name.apk" | cut -d' ' -f1)" > version.json
+shell=$(sed -n 's/.* VERSION = \([0-9]*\);.*/\1/p' ../../src/uk/tinker/dash/Shell.java)
+sum=$(sha256sum "dash-$name.apk" | cut -d' ' -f1)
+# Signed with the app's own key, so the phone can tell that this file is genuine. The key only passes through a pipe.
+printf '%s\n%s\ndash-%s.apk\n%s\n%s\n' "$code" "$name" "$name" "$sum" "$shell" > ../signed.txt
+sig=$(openssl pkcs12 -in "$KEYSTORE" -passin env:KEYPASS -nodes -nocerts 2>/dev/null \
+    | openssl dgst -sha256 -sign /dev/stdin ../signed.txt | base64 | tr -d '\n')
+[ ${#sig} -gt 300 ] || { echo "Signing failed"; exit 1; }
+printf '{"code": %s, "name": "%s", "file": "dash-%s.apk", "sha256": "%s", "shell": %s, "sig": "%s"}\n' \
+    "$code" "$name" "$name" "$sum" "$shell" "$sig" > version.json
 git add -Af
 git commit -qm "Dash $name" ${TRAILER:+-m "$TRAILER"}
 git push -q origin updates

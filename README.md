@@ -13,4 +13,6 @@ Car dashboard and home screen for a Vodafone Smart First 6 (Android 4.4.2). Pack
 - Needs a Bluetooth Classic ELM327 plug that supports J1850 PWM. Bluetooth LE only and Wi-Fi plugs won't connect.
 - Warning limits for coolant and battery in `Model` suit a Mk5 Fiesta but are not Ford's own figures.
 - `BlackBox` saves each drive in the app's private storage on the phone. Drives are never uploaded.
-- The typeface is [Nunito](https://github.com/googlefonts/nunito), cut down to Latin letters (SIL Open Font License, in `assets`).
+- The typefaces are Nunito, Barlow, Jost and Fredoka from Google Fonts, cut down to Latin letters (SIL Open Font License, in `assets/OFL.txt`).
+- `Style` lists the looks. A new one is one more entry there and two font files.
+- Updates run without Android's install screen: `Shell` starts a downloaded version from private storage once `Updater` has checked its signature. Raise `Shell.VERSION` when a release changes the manifest, `res` or the native library, and the phone uses the normal installer for it.

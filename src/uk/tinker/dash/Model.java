@@ -5,11 +5,13 @@ import java.util.List;
 
 /** Everything one screen refresh needs. Plain Java. NaN means "not known". */
 final class Model {
-    static final int DRIVE = 0, RADIO = 1, MUSIC = 2, DRIVES = 3, MENU = 4, ENGINE = 5;
+    static final int DRIVE = 0, RADIO = 1, MUSIC = 2, DRIVES = 3, MENU = 4, ENGINE = 5, STYLE = 6;
     int page;
     boolean demo, mph = true;
     /** hasPlug: one has been chosen, connected or not. */
     boolean night, hasPlug;
+    /** Which of Style.ALL is on. */
+    int style;
     /** Revs at which to change up, or 0 for no shift light. */
     int shiftAt;
     boolean shifting, flash;
