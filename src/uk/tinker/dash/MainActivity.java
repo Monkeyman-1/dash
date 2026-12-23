@@ -44,6 +44,7 @@ import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -59,6 +60,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
     private final SimpleDateFormat time = new SimpleDateFormat("HH:mm", Locale.UK);
     private final Car car = new Car();
     private final Trip trip = new Trip();
+    private Faults faults;
+    private List<String> shownStored = Collections.emptyList(), shownPending = Collections.emptyList();
     private final Model m = new Model();
     private Demo demo = new Demo();
     private Trip demoTrip = new Trip();
@@ -113,6 +116,11 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
         String before = prefs.getString("version", m.version);
         prefs.edit().putString("version", m.version).apply();
         if (!before.equals(m.version)) Toast.makeText(this, "Updated to Dash " + m.version, Toast.LENGTH_LONG).show();
+        try {
+            faults = new Faults(Running.assets(this).open("faults.txt"));
+        } catch (IOException e) {
+            faults = new Faults();
+        }
         view = new DashView(this, this);
         setContentView(view);
         gps = (LocationManager) getSystemService(LOCATION_SERVICE);
@@ -181,7 +189,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
     }
 
     @Override public void onBackPressed() {
-        if (m.page >= Model.ENGINE) go(Model.MENU);
+        if (m.page > Model.STYLE) go(Model.ENGINE);
+        else if (m.page >= Model.ENGINE) go(Model.MENU);
         else if (m.page != Model.DRIVE) go(Model.DRIVE);
         else if (!isHome()) super.onBackPressed();
     }
@@ -308,6 +317,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
         last = now;
         if (m.demo) demo.fill(m, (now - demoStart) / 1000.0);
         else live(now);
+        if (m.demo) m.check = Demo.check();
         // Stays on until the revs have clearly dropped, so it doesn't flicker at the edge.
         m.shifting = m.shiftAt > 0 && m.rpm >= (m.shifting ? m.shiftAt - 200 : m.shiftAt);
         // Two and a half flashes a second. Faster than three can set off seizures.
@@ -360,6 +370,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
         m.update = updater.state;
         m.updateReady = updater.ready();
         m.mount = portrait ? "Upright" : "Sideways";
+        diagnose(now);
         if (!m.demo) warn(now);
         view.show(m);
     }
@@ -380,6 +391,34 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
         m.stored = car.stored();
         m.pending = car.pending();
         m.codeState = car.codeState();
+        m.check = car.check();
+        m.checkState = car.checkState();
+    }
+
+    /** Works out what the car's readings mean, and which one thing is worth saying. */
+    private void diagnose(long now) {
+        m.health.update(now, m.rpm, m.coolant, m.volts);
+        if (!m.stored.equals(shownStored) || !m.pending.equals(shownPending)) {
+            shownStored = m.stored;
+            shownPending = m.pending;
+            List<Faults.Fault> all = new ArrayList<Faults.Fault>();
+            for (String c : m.stored) all.add(faults.get(c, false));
+            for (String c : m.pending) all.add(faults.get(c, true));
+            m.faults = all;
+        }
+        if (m.page == Model.ENGINE && !m.demo && !m.stored.isEmpty()) prefs.edit().putString("seenFaults", m.stored.toString()).apply();
+        Health h = m.health;
+        m.adviceLevel = Math.max(h.tempLevel, h.batteryLevel);
+        m.advice = m.adviceLevel == 0 ? "" : h.tempLevel == m.adviceLevel ? h.tempAdvice : h.batteryAdvice;
+        if (m.adviceLevel > 0 || !m.hasRevs() || m.kmh > 5) return;
+        // A new fault can wait until the car is standing still.
+        String seen = m.demo ? "" : prefs.getString("seenFaults", "");
+        for (Faults.Fault f : m.faults) {
+            if (f.pending || seen.contains(f.code)) continue;
+            m.advice = "New fault: " + f.title;
+            m.adviceLevel = 1;
+            return;
+        }
     }
 
     private void warn(long now) {
@@ -387,7 +426,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
             if (!wasSpeeding) beep(ToneGenerator.TONE_PROP_BEEP2);
             wasSpeeding = true;
         } else if (m.speed(m.kmh) < m.alertAt - 2) wasSpeeding = false;
-        if ((m.coolantLevel() == 2 || m.voltsLevel() == 2) && now - hotBeepAt > 15000) {
+        if ((m.health.tempLevel == 2 || m.health.batteryLevel == 2) && now - hotBeepAt > 15000) {
             hotBeepAt = now;
             beep(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD);
         }
@@ -407,6 +446,11 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
             prefs.edit().putInt("style", m.style).apply();
             return;
         }
+        if (id >= DashView.FAULT && id < DashView.FAULT + m.faults.size()) {
+            m.fault = m.faults.get(id - DashView.FAULT);
+            go(Model.FAULT);
+            return;
+        }
         if (id < DashView.TABS) {
             go(id);
             return;
@@ -420,9 +464,15 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
             case DashView.DELETE: deleteDrive(now); break;
             case DashView.RESCAN: rescan(); break;
             case DashView.ENGINE: go(Model.ENGINE); break;
+            case DashView.CHECK:
+                go(Model.CHECK);
+                if (m.demo) break;
+                car.setCheck(null, link == null ? "Choose your plug first" : "Asking the car…");
+                if (link != null) link.check();
+                break;
             case DashView.STYLE: go(Model.STYLE); break;
             case DashView.CODES_READ:
-                if (m.demo) demo.read();
+                if (m.demo) demo = new Demo();
                 else if (link == null) car.setCodeState("Choose your plug in Menu first");
                 else {
                     car.setCodeState("Reading…");

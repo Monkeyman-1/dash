@@ -5,7 +5,7 @@ import java.util.List;
 
 /** Everything one screen refresh needs. Plain Java. NaN means "not known". */
 final class Model {
-    static final int DRIVE = 0, RADIO = 1, MUSIC = 2, DRIVES = 3, MENU = 4, ENGINE = 5, STYLE = 6;
+    static final int DRIVE = 0, RADIO = 1, MUSIC = 2, DRIVES = 3, MENU = 4, ENGINE = 5, STYLE = 6, FAULT = 7, CHECK = 8;
     int page;
     boolean demo, mph = true;
     /** hasPlug: one has been chosen, connected or not. */
@@ -27,6 +27,15 @@ final class Model {
     Drive drive;
     int driveAt, driveCount;
     String codeState = "";
+    List<Faults.Fault> faults = Collections.emptyList();
+    /** The one opened to read, or null. */
+    Faults.Fault fault;
+    Check check;
+    String checkState = "";
+    Health health = new Health();
+    /** Something to act on, or "". Level 1 is worth knowing, 2 is urgent. */
+    String advice = "";
+    int adviceLevel;
     List<String> stored = Collections.emptyList(), pending = Collections.emptyList();
     String song = "", artist = "";
     int songPos, songLen, songCount;
@@ -48,15 +57,4 @@ final class Model {
     boolean hasRevs() { return !Float.isNaN(rpm); }
 
     boolean engineOn() { return rpm > 400; }
-
-    /**
-     * 0 fine, 1 take note, 2 act now. Set for a 2001 Fiesta: an owner of a similar one saw the fan cut in
-     * at about 105, so a warning below that would go off in every traffic jam. Not Ford's own figures.
-     */
-    int coolantLevel() { return coolant >= 118 ? 2 : coolant >= 110 ? 1 : 0; }
-
-    int voltsLevel() {
-        if (!engineOn()) return volts < 11.8f ? 1 : 0;
-        return volts < 12f || volts > 15.6f ? 2 : volts < 12.8f || volts > 15.1f ? 1 : 0;
-    }
 }

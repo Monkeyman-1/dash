@@ -35,6 +35,13 @@ public class AppTest {
                 a.run();
                 v.draw(new Canvas(Bitmap.createBitmap(800, 480, Bitmap.Config.ARGB_8888)));
             }
+            a.tap(DashView.FAULT);
+            a.run();
+            v.draw(new Canvas(Bitmap.createBitmap(800, 480, Bitmap.Config.ARGB_8888)));
+            a.onBackPressed();
+            a.tap(DashView.CHECK);
+            a.run();
+            v.draw(new Canvas(Bitmap.createBitmap(800, 480, Bitmap.Config.ARGB_8888)));
             a.tap(DashView.STYLE);
             for (int i = 0; i < Style.ALL.length; i++) {
                 a.tap(DashView.LOOK + i);

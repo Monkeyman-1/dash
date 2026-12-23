@@ -20,10 +20,10 @@ P
 CP="$T/classes:$T/extra:libs/conscrypt-2.5.3.jar:$(cat $T/cp.txt):$ANDROID19"
 "$JAVA8/javac" -encoding UTF-8 -nowarn -d $T/classes -cp "$CP" src/uk/tinker/dash/*.java \
     build/gen/uk/tinker/dash/R.java test/uk/tinker/dash/*.java
-[ $# -gt 0 ] || set -- CoreTest DriveTest ShellTest AppTest UpdaterTest WifiTest RadioTest
+[ $# -gt 0 ] || set -- CoreTest HealthTest DriveTest ShellTest AppTest UpdaterTest WifiTest RadioTest
 for t; do
     ( "$JAVA8/java" -Dfile.encoding=UTF-8 -Drobolectric.offline=true -Drobolectric.dependency.dir=$T/deps \
-        -Droots=assets/roots.pem -Dcount="$(grep -c BEGIN assets/roots.pem)" \
+        -Droots=assets/roots.pem -Dfaults=assets/faults.txt -Dcount="$(grep -c BEGIN assets/roots.pem)" \
         -cp "$CP" org.junit.runner.JUnitCore uk.tinker.dash.$t > $T/$t.log 2>&1 || true ) &
 done
 wait

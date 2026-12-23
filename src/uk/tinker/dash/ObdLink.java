@@ -12,7 +12,7 @@ final class ObdLink extends Thread {
     private final String address;
     private final Car car;
     private volatile boolean stop;
-    private volatile boolean wantRead, wantClear;
+    private volatile boolean wantRead, wantClear, wantCheck;
     private volatile BluetoothSocket socket;
 
     ObdLink(String address, Car car) {
@@ -24,6 +24,8 @@ final class ObdLink extends Thread {
     void readCodes() { wantRead = true; }
 
     void clearCodes() { wantClear = true; }
+
+    void check() { wantCheck = true; }
 
     void end() {
         stop = true;
@@ -56,6 +58,8 @@ final class ObdLink extends Thread {
                 say("PLUG ERROR");
             }
             close();
+            if (wantCheck) car.setCheck(null, "Lost the plug. Try again");
+            wantCheck = false;
             if (wantRead || wantClear) {
                 wantRead = wantClear = false;
                 car.setCodeState("Lost the plug. Try again");
@@ -94,6 +98,8 @@ final class ObdLink extends Thread {
             while (!elm.findCar()) {
                 // Charging means the engine is running, so the plug is at fault, not the key.
                 say(car.get(Obd.VOLTS) > 13.2f ? "CAN'T READ THIS CAR" : "IGNITION OFF?");
+                if (wantCheck) car.setCheck(null, "The car is not answering. Turn the ignition on");
+                wantCheck = false;
                 if (wantRead || wantClear) {
                     wantRead = wantClear = false;
                     car.setCodeState("The car is not answering. Turn the ignition on");
@@ -102,6 +108,8 @@ final class ObdLink extends Thread {
                 if (stop) return;
             }
             say("OBD2");
+            // Looks for faults by itself each time the car is started.
+            wantRead = true;
             do {
                 if (wantClear) {
                     wantClear = false;
@@ -110,6 +118,10 @@ final class ObdLink extends Thread {
                     if (!(v == 0)) car.setCodeState("Stop the car first");
                     else if (elm.clearCodes()) wantRead = true;
                     else car.setCodeState("The car refused to clear codes");
+                }
+                if (wantCheck) {
+                    elm.check();
+                    wantCheck = false;
                 }
                 if (wantRead) {
                     elm.readCodes();

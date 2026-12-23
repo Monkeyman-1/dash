@@ -7,7 +7,7 @@ import java.util.Collections;
 final class Demo {
     private static final float[] KMH_PER_1000 = {8, 14, 22, 31, 40};
     private static final float[][] DRIVE = {{0, 0}, {5, 0}, {18, 50}, {28, 48}, {42, 98}, {56, 112}, {66, 45}, {74, 0}, {80, 0}};
-    private boolean cleared, read;
+    private boolean cleared;
 
     static float speedAt(double t) {
         t %= 80;
@@ -21,7 +21,13 @@ final class Demo {
         return 0;
     }
 
-    void read() { read = true; }
+    /** A used car whose seller has just wiped it. */
+    static Check check() {
+        Check c = Check.read("410100076500");
+        c.unfinished = 3;
+        c.km = 19;
+        return c;
+    }
 
     void clear() { cleared = true; }
 
@@ -39,8 +45,8 @@ final class Demo {
         m.fuel = 62;
         m.intake = 21;
         m.link = "DEMO";
-        m.stored = read && !cleared ? Arrays.asList("P0420", "P0301") : Collections.<String>emptyList();
-        m.pending = read && !cleared ? Arrays.asList("P0171") : Collections.<String>emptyList();
-        m.codeState = !read ? "Not read yet" : cleared ? "No faults found" : "2 stored, 1 pending";
+        m.stored = cleared ? Collections.<String>emptyList() : Arrays.asList("P0301", "P0420");
+        m.pending = cleared ? Collections.<String>emptyList() : Arrays.asList("P0171");
+        m.codeState = cleared ? "No faults found" : "2 faults, 1 maybe";
     }
 }

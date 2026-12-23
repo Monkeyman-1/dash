@@ -7,7 +7,7 @@ import java.util.TreeMap;
 /** OBD2 reply decoding. Plain Java with no Android in it, so it can move to another system. */
 final class Obd {
     static final int LOAD = 0x04, COOLANT = 0x05, RPM = 0x0C, SPEED = 0x0D, INTAKE = 0x0F,
-            THROTTLE = 0x11, FUEL = 0x2F, VOLTS = 0x42;
+            THROTTLE = 0x11, FUEL = 0x2F, VOLTS = 0x42, WARM_UPS = 0x30, WIPED_KM = 0x31;
 
     private Obd() {}
 
@@ -46,14 +46,15 @@ final class Obd {
         return Integer.parseInt(s.substring(at, at + len), 16);
     }
 
-    static int size(int pid) { return pid == RPM || pid == VOLTS ? 2 : 1; }
+    static int size(int pid) { return pid == RPM || pid == VOLTS || pid == WIPED_KM ? 2 : 1; }
 
     static float value(String reply, int pid) {
         int[] d = data(reply, pid, size(pid));
         if (d == null) return Float.NaN;
         switch (pid) {
             case RPM: return (d[0] * 256 + d[1]) / 4f;
-            case SPEED: return d[0];
+            case SPEED: case WARM_UPS: return d[0];
+            case WIPED_KM: return d[0] * 256 + d[1];
             case COOLANT: case INTAKE: return d[0] - 40;
             case VOLTS: return (d[0] * 256 + d[1]) / 1000f;
             default: return d[0] * 100f / 255f;
@@ -140,47 +141,4 @@ final class Obd {
             if (!out.contains(c)) out.add(c);
         }
     }
-
-    static String describe(String code) {
-        for (int i = 0; i < NAMES.length; i += 2) if (NAMES[i].equals(code)) return NAMES[i + 1];
-        if (code.startsWith("P030")) return "Misfire, cylinder " + code.charAt(4);
-        return code.charAt(1) == '1' ? "Maker's own code, look up for this car" : "Look this code up";
-    }
-
-    private static final String[] NAMES = {
-        "P0100", "Air flow sensor circuit",
-        "P0101", "Air flow sensor reading out of range",
-        "P0102", "Air flow sensor signal low",
-        "P0106", "Manifold pressure sensor out of range",
-        "P0113", "Intake air temp sensor signal high",
-        "P0115", "Coolant temp sensor circuit",
-        "P0117", "Coolant temp sensor signal low",
-        "P0118", "Coolant temp sensor signal high",
-        "P0128", "Coolant not reaching temperature",
-        "P0130", "Oxygen sensor circuit, bank 1 sensor 1",
-        "P0133", "Oxygen sensor slow, bank 1 sensor 1",
-        "P0135", "Oxygen sensor heater, bank 1 sensor 1",
-        "P0141", "Oxygen sensor heater, bank 1 sensor 2",
-        "P0171", "Fuel mix too lean, bank 1",
-        "P0172", "Fuel mix too rich, bank 1",
-        "P0299", "Turbo boost too low",
-        "P0300", "Misfires on several cylinders",
-        "P0325", "Knock sensor circuit, bank 1",
-        "P0335", "Crankshaft sensor circuit",
-        "P0340", "Camshaft sensor circuit",
-        "P0380", "Glow plug circuit",
-        "P0401", "Exhaust gas recirculation flow too low",
-        "P0403", "Exhaust gas recirculation circuit",
-        "P0420", "Catalyst efficiency low, bank 1",
-        "P0430", "Catalyst efficiency low, bank 2",
-        "P0440", "Fuel vapour system fault",
-        "P0442", "Fuel vapour system, small leak",
-        "P0455", "Fuel vapour system, large leak",
-        "P0500", "Vehicle speed sensor",
-        "P0505", "Idle control system",
-        "P0562", "System voltage low",
-        "P0563", "System voltage high",
-        "P0700", "Gearbox control system fault",
-        "P2002", "Diesel particulate filter efficiency low",
-    };
 }

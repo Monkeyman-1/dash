@@ -1,0 +1,77 @@
+P0100|Air flow sensor fault|The sensor that measures air going into the engine has a wiring or signal fault.|The plug and wires on the sensor, near the air filter box.|1
+P0101|Air flow reading looks wrong|The engine is getting a different amount of air from what the sensor says.|Split or loose air pipes and a dirty air filter, then the sensor.|1
+P0102|Air flow signal too low|The air flow sensor is reading less than it should.|The sensor's plug, then a dirty sensor or blocked air filter.|1
+P0103|Air flow signal too high|The air flow sensor is reading more than it should.|The sensor's plug and wires, then the sensor.|1
+P0105|Air pressure sensor fault|The sensor that reads pressure inside the intake has a wiring or signal fault.|The sensor's plug and any small rubber pipe going to it.|1
+P0106|Air pressure reading looks wrong|Pressure inside the intake doesn't match how the engine is running.|Split vacuum pipes and air leaks around the intake.|1
+P0107|Air pressure signal too low|The intake pressure sensor is reading too low.|The sensor's plug and wires.|1
+P0108|Air pressure signal too high|The intake pressure sensor is reading too high.|Split vacuum pipes, then the sensor's plug.|1
+P0110|Intake air temperature sensor fault|The engine can't tell how warm the incoming air is.|The sensor's plug and wires.|0
+P0112|Intake air temperature signal low|The air temperature sensor's signal is too low, often from a short in the wiring.|The sensor's plug and wires.|0
+P0113|Intake air temperature signal high|The air temperature sensor's signal is too high, often because it is unplugged.|Whether the sensor is plugged in, then its wires.|0
+P0115|Engine temperature sensor fault|The engine can't tell how hot it is, so the fan and fuel may be wrong.|The sensor's plug and wires. Keep an eye on the temperature gauge.|1
+P0116|Engine temperature looks wrong|The temperature reading doesn't change the way it should.|Coolant level once the engine is cold, then the sensor and thermostat.|1
+P0117|Engine temperature signal low|The engine temperature sensor's signal is too low, often from a short.|The sensor's plug and wires.|1
+P0118|Engine temperature signal high|The engine temperature sensor's signal is too high, often because it is unplugged.|Whether the sensor is plugged in, then its wires.|1
+P0120|Throttle sensor fault|The sensor that tells the engine where the throttle is has a fault.|The sensor's plug on the throttle body.|1
+P0121|Throttle reading looks wrong|The throttle position doesn't match how the engine is running.|A dirty throttle body, then the sensor's plug.|1
+P0122|Throttle signal too low|The throttle position sensor is reading too low.|The sensor's plug and wires.|1
+P0123|Throttle signal too high|The throttle position sensor is reading too high.|The sensor's plug and wires.|1
+P0125|Engine too cool for normal running|The engine is slow to warm up, so it uses more fuel.|Coolant level once cold, then a thermostat stuck open.|0
+P0128|Engine not reaching full temperature|The engine is staying cooler than it should.|A thermostat stuck open is the usual cause. Check coolant level once cold.|0
+P0130|Front oxygen sensor fault|The sensor in the exhaust that trims the fuel has a fault.|The sensor's plug and wires, and exhaust leaks ahead of it.|1
+P0131|Front oxygen sensor signal low|The exhaust sensor sees too much air, or has a fault.|Exhaust and intake air leaks, then the sensor.|1
+P0132|Front oxygen sensor signal high|The exhaust sensor sees too much fuel, or has a fault.|The sensor's wires, then a dirty air filter or leaking injector.|1
+P0133|Front oxygen sensor is slow|The exhaust sensor is reacting slowly, usually from age. Fuel use can go up.|Exhaust leaks near the sensor, then the sensor itself.|0
+P0134|Front oxygen sensor not working|The engine is getting nothing from the front exhaust sensor.|The sensor's plug and wires, then the sensor.|1
+P0135|Front oxygen sensor heater fault|The small heater inside the exhaust sensor isn't working.|Its fuse and plug, then the sensor.|0
+P0136|Rear oxygen sensor fault|The exhaust sensor after the catalytic converter has a fault.|The sensor's plug and wires.|0
+P0140|Rear oxygen sensor not working|The engine is getting nothing from the rear exhaust sensor.|The sensor's plug and wires, then the sensor.|0
+P0141|Rear oxygen sensor heater fault|The small heater inside the rear exhaust sensor isn't working.|Its fuse and plug, then the sensor.|0
+P0170|Fuel mix is off|The engine is correcting its fuel mix more than it should have to.|Air leaks and split vacuum pipes, then the air filter.|1
+P0171|Too much air, not enough fuel|The engine is running lean. It may hesitate or idle badly.|Split vacuum pipes and air leaks first, then the fuel filter.|1
+P0172|Too much fuel, not enough air|The engine is running rich. It uses more fuel and can harm the catalytic converter.|The air filter, then a leaking injector or a tired exhaust sensor.|1
+P0201|Injector 1 fault|The wiring to the fuel injector on cylinder 1 has a fault.|The plug on that injector.|1
+P0202|Injector 2 fault|The wiring to the fuel injector on cylinder 2 has a fault.|The plug on that injector.|1
+P0203|Injector 3 fault|The wiring to the fuel injector on cylinder 3 has a fault.|The plug on that injector.|1
+P0204|Injector 4 fault|The wiring to the fuel injector on cylinder 4 has a fault.|The plug on that injector.|1
+P0217|Engine overheated|The engine got too hot.|Stop and let it cool. Check coolant only once it is cold.|2
+P0230|Fuel pump circuit fault|The wiring or relay for the fuel pump has a fault. The engine may cut out.|The fuel pump fuse and relay.|2
+P0299|Turbo boost too low|The turbo isn't giving as much boost as it should.|Split or loose turbo pipes.|1
+P0300|Misfires on several cylinders|The engine is missing beats at random. It may shake and lose power.|Spark plugs and leads, then the coil and air leaks.|2
+P0301|Cylinder 1 is misfiring|Cylinder 1 isn't firing properly. The engine may shake and lose power.|The spark plug and lead on cylinder 1, then the coil.|2
+P0302|Cylinder 2 is misfiring|Cylinder 2 isn't firing properly. The engine may shake and lose power.|The spark plug and lead on cylinder 2, then the coil.|2
+P0303|Cylinder 3 is misfiring|Cylinder 3 isn't firing properly. The engine may shake and lose power.|The spark plug and lead on cylinder 3, then the coil.|2
+P0304|Cylinder 4 is misfiring|Cylinder 4 isn't firing properly. The engine may shake and lose power.|The spark plug and lead on cylinder 4, then the coil.|2
+P0320|Engine speed signal fault|The engine is losing track of how fast it is turning. It may cut out or not start.|The crankshaft sensor's plug and wires.|2
+P0325|Knock sensor fault|The sensor that listens for harmful knocking in the engine has a fault.|The sensor's plug and wires.|1
+P0335|Crankshaft sensor fault|The engine can't tell its position. It may cut out or not start.|The crankshaft sensor's plug and wires, then the sensor.|2
+P0340|Camshaft sensor fault|The engine isn't sure of its timing. It may be slow to start or run rough.|The camshaft sensor's plug and wires, then the sensor.|1
+P0350|Ignition coil fault|The wiring or the coil that makes the spark has a fault.|The coil's plug, then the coil pack.|2
+P0351|Ignition coil A fault|The coil or its wiring has a fault, so some cylinders may lose their spark.|The coil's plug, then the coil pack.|2
+P0352|Ignition coil B fault|The coil or its wiring has a fault, so some cylinders may lose their spark.|The coil's plug, then the coil pack.|2
+P0380|Glow plug circuit fault|A diesel's starting heaters have a wiring fault.|The glow plug fuse and relay.|0
+P0400|Exhaust recycling fault|The valve that feeds some exhaust back into the engine isn't flowing properly.|A sticking or sooty EGR valve.|1
+P0401|Exhaust recycling flow too low|Too little exhaust is getting back into the engine.|A blocked or sticking EGR valve and its pipes.|1
+P0402|Exhaust recycling flow too high|Too much exhaust is getting back into the engine. It may idle badly.|An EGR valve stuck open.|1
+P0403|Exhaust recycling circuit fault|The EGR valve has a wiring fault.|The valve's plug and wires.|1
+P0420|Catalytic converter looks worn|Exhaust gas isn't being cleaned as well as it should. This can fail an MOT.|Exhaust leaks and the oxygen sensors first, as a converter is expensive.|1
+P0430|Second catalytic converter looks worn|Exhaust gas isn't being cleaned as well as it should. This can fail an MOT.|Exhaust leaks and the oxygen sensors first, as a converter is expensive.|1
+P0440|Fuel vapour system fault|The system that stops petrol fumes escaping has a fault.|That the fuel cap is tight and its seal is good.|0
+P0442|Small fuel vapour leak|Petrol fumes are escaping somewhere.|The fuel cap and its seal, then the vapour pipes.|0
+P0443|Fuel vapour valve fault|The valve that burns off petrol fumes has a wiring fault.|The purge valve's plug and wires.|0
+P0455|Large fuel vapour leak|Petrol fumes are escaping. If you can smell petrol, don't drive.|A loose or missing fuel cap, then the vapour pipes.|1
+P0460|Fuel gauge sender fault|The fuel level reading may be wrong.|Don't trust the gauge. Then the sender's plug at the tank.|0
+P0480|Cooling fan circuit fault|The radiator fan may not come on, so the engine could overheat in traffic.|The fan's fuse, relay and plug.|2
+P0500|Speed sensor fault|The car isn't sure how fast it is going. The speedometer may stop.|The speed sensor's plug on the gearbox.|1
+P0505|Idle control fault|The engine is struggling to hold a steady idle, and may stall.|A dirty idle valve or throttle body, then air leaks.|1
+P0506|Idle speed too low|The engine idles slower than it should, and may stall.|A dirty idle valve or throttle body.|1
+P0507|Idle speed too high|The engine idles faster than it should.|Air leaks and split vacuum pipes, then the idle valve.|1
+P0560|Car voltage fault|The car's voltage isn't what it should be.|Battery terminals, then the battery and alternator.|1
+P0562|Car voltage too low|The battery is weak or isn't being charged.|Battery terminals and the alternator belt, then the alternator.|2
+P0563|Car voltage too high|The battery is being overcharged, which can damage it and the electrics.|The alternator's voltage regulator.|2
+P0601|Engine computer memory fault|The engine computer found a fault in itself.|Battery voltage and earth wires first, as low power can cause this.|1
+P0603|Engine computer lost its memory|The computer forgot what it had learned. A flat or disconnected battery does this.|The battery and its terminals.|0
+P0605|Engine computer fault|The engine computer found a fault in itself.|Battery voltage and earth wires, then a specialist.|1
+P0700|Automatic gearbox fault|The gearbox computer has stored a fault of its own.|Gearbox fluid level, then a gearbox specialist.|1
+P2002|Diesel filter not cleaning well|The filter that traps diesel soot isn't working as it should.|A garage check of the filter.|1

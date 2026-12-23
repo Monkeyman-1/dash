@@ -30,7 +30,6 @@ public class CoreTest {
         assertEquals(Collections.emptyList(), Obd.codes("43000000000000", 3, false));
         for (String bad : new String[]{"NO DATA", "", "?", "43030133", "00C\r0:430501010102\r0:430501010102\r1:01",
                 "00C\r0:430501010102\r"}) assertNull(bad, Obd.codes(bad, 3, true));
-        assertEquals("Misfire, cylinder 3", Obd.describe("P0303"));
     }
 
     @Test public void tripAddsUp() {
@@ -111,6 +110,7 @@ public class CoreTest {
                 if (c.equals("0105")) return "410587\r\r";
                 if (c.equals("010F")) return "410F3C\r\r";
                 if (c.equals("03")) return "43013304200301\r43044200000000\r\r";
+                if (c.equals("0101")) return "410104076520\r\r";
                 return "NO DATA\r\r";
             }
         };
@@ -129,6 +129,14 @@ public class CoreTest {
         assertFalse(p.log.contains("0120"));
         e.readCodes();
         assertEquals(Arrays.asList("P0133", "P0420", "P0301", "P0442"), car.stored());
+        e.check();
+        assertEquals("", car.checkState());
+        Check k = car.check();
+        assertEquals(4, k.faults);
+        assertEquals(7, k.tests);
+        assertEquals(1, k.unfinished);
+        assertTrue(Float.isNaN(k.km));
+        assertEquals("This car has faults", k.verdict());
     }
 
     @Test(timeout = 30000) public void talksToAPlug() throws Exception {

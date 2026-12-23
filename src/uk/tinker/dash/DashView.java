@@ -24,7 +24,7 @@ final class DashView extends View {
     static final int CODES_READ = 22, CODES_CLEAR = 23, OLDER = 25, NEWER = 26, MAP = 27, DELETE = 28, RESCAN = 29,
             PREV = 30, PLAY = 31, NEXT = 32, SHUFFLE = 33, SONGS = 34,
             PLUG = 40, DEMO = 41, UNITS = 42, REDLINE = 43, ALERT = 44, NIGHT = 45, MOUNT = 46, APPS = 47, UPDATE = 48, WIFI = 49,
-            PHONE = 50, HOME = 51, SHIFT = 52, ENGINE = 53, STYLE = 54, PRESET = 60, RADIO_PLAY = 70, FIND = 71, FM = 72, LOOK = 80;
+            PHONE = 50, HOME = 51, SHIFT = 52, ENGINE = 53, STYLE = 54, CHECK = 55, PRESET = 60, RADIO_PLAY = 70, FIND = 71, FM = 72, LOOK = 80, FAULT = 90;
     private static final String[] NAMES = {"Drive", "Radio", "Music", "Drives", "Menu"};
     private static final int AMBER = 0xFFFFA800, ON_AMBER = 0xFF140D06, RED = 0xFFFF4030, DEEP_RED = 0xFFC41E10;
 
@@ -97,6 +97,8 @@ final class DashView extends View {
                 case Model.MENU: menu(c); break;
                 case Model.ENGINE: engine(c); break;
                 case Model.STYLE: styles(c); break;
+                case Model.FAULT: fault(c); break;
+                case Model.CHECK: check(c); break;
                 default: drive(c);
             }
             tabs(c);
@@ -258,8 +260,8 @@ final class DashView extends View {
         if (wide) {
             float x = 578, w = x1 - x, h = (y1 - y0 - 24) / 3;
             if (revs) {
-                reading(c, "Coolant", whole(m.coolant), "°C", m.coolantLevel(), x, y0, w, h);
-                reading(c, "Battery", tenth(m.volts), "volts", m.voltsLevel(), x, y0 + h + 12, w, h);
+                engineReading(c, true, x, y0, w, h);
+                engineReading(c, false, x, y0 + h + 12, w, h);
             } else {
                 reading(c, "This drive", tenth(m.speed((float) m.trip.km)), u, 0, x, y0, w, h);
                 time(c, "Time moving", m.trip.movingSec, x, y0 + h + 12, w, h);
@@ -269,8 +271,8 @@ final class DashView extends View {
         }
         float w = (x1 - x0 - 12) / 2, h = 104, y = 484;
         if (revs) {
-            reading(c, "Coolant", whole(m.coolant), "°C", m.coolantLevel(), x0, y, w, h);
-            reading(c, "Battery", tenth(m.volts), "volts", m.voltsLevel(), x0 + w + 12, y, w, h);
+            engineReading(c, true, x0, y, w, h);
+            engineReading(c, false, x0 + w + 12, y, w, h);
         } else {
             reading(c, "This drive", tenth(m.speed((float) m.trip.km)), u, 0, x0, y, w, h);
             time(c, "Time moving", m.trip.movingSec, x0 + w + 12, y, w, h);
@@ -382,8 +384,55 @@ final class DashView extends View {
         p.setStyle(Paint.Style.FILL);
     }
 
+    /** Says what the reading means, with the number after it for anyone who wants it. */
+    private void engineReading(Canvas c, boolean temp, float x, float y, float w, float h) {
+        Health a = m.health;
+        String value = temp ? a.temp : a.battery;
+        String number = value.equals("--") ? "" : temp ? whole(m.coolant) + "°C" : tenth(m.volts) + "V";
+        int level = temp ? a.tempLevel : a.batteryLevel;
+        int fill = level == 2 ? DEEP_RED : level == 1 ? AMBER : card, main = level == 2 ? 0xFFFFFFFF : level == 1 ? ON_AMBER : ink;
+        block(c, x, y, w, h, fill, level == 0 ? edge : fill);
+        int second = level == 0 ? inkSoft : main;
+        float line = y + 14 + Math.min(22, h * 0.2f);
+        left(c, temp ? "Engine" : "Battery", x + 16, line, 20, w * 0.5f, second, plain);
+        text(c, number, x + w - 16, line, 20, second, Paint.Align.RIGHT, plain);
+        fit(c, value, x + 16, y + h - Math.max(16, h * 0.2f), 38, 18, w - 32, main, Paint.Align.LEFT, bold);
+    }
+
+    /** One thing worth acting on, in words. It takes the place of what is playing. */
+    private void advice(Canvas c, float x, float y, float w, float h) {
+        int fill = m.adviceLevel == 2 ? DEEP_RED : AMBER, main = m.adviceLevel == 2 ? 0xFFFFFFFF : ON_AMBER;
+        block(c, x, y, w, h, fill, fill);
+        icons.draw(c, Icons.WARN, x + 30, y + 30, 32, main);
+        if (wide) wrap(c, m.advice, x + 16, y + 68, 21, 23, w - 28, main, bold);
+        else wrap(c, m.advice, x + 60, y + 38, 24, 29, w - 76, main, bold);
+        hit(ENGINE, x, y, w, h);
+    }
+
+    /** Runs text over as many lines as it needs. Returns where the next line would go. */
+    private float wrap(Canvas c, String s, float x, float y, float size, float step, float max, int color, Typeface f) {
+        p.setTypeface(f);
+        p.setTextSize(size);
+        String line = "";
+        for (String word : s.split(" ")) {
+            String more = line.length() == 0 ? word : line + " " + word;
+            if (p.measureText(more) > max && line.length() > 0) {
+                text(c, line, x, y, size, color, Paint.Align.LEFT, f);
+                y += step;
+                more = word;
+            }
+            line = more;
+        }
+        text(c, line, x, y, size, color, Paint.Align.LEFT, f);
+        return y + step;
+    }
+
     /** What is on, with one button to start or stop it. */
     private void playing(Canvas c, float x, float y, float w, float h) {
+        if (m.advice.length() > 0) {
+            advice(c, x, y, w, h);
+            return;
+        }
         boolean music = m.playing;
         int id = music ? PLAY : RADIO_PLAY;
         boolean on = music || m.radioOn;
@@ -640,22 +689,73 @@ final class DashView extends View {
             left(c, "Tap Demo to see how it looks.", x0, y + 146, 24, room, text, bold);
             return;
         }
-        left(c, "Fault codes: " + m.codeState, x0, y, 28, room, text, bold);
-        int n = m.stored.size() + m.pending.size(), max = wide ? 4 : 9;
-        for (int i = 0; i < Math.min(n, max); i++) {
-            boolean s = i < m.stored.size();
-            String code = s ? m.stored.get(i) : m.pending.get(i - m.stored.size());
-            float ly = y + 40 + i * 36;
+        y -= 12;
+        left(c, m.codeState, x0, y, 28, room, text, bold);
+        y += 16;
+        float row = 62, foot = y1 - 84;
+        int n = m.faults.size(), across = wide ? 2 : 1, max = across * (int) ((foot - y + 10) / (row + 10));
+        float fw = (room - 12 * (across - 1)) / across;
+        for (int i = 0; i < n && i < max; i++) {
+            float x2 = x0 + i % across * (fw + 12), at = y + i / across * (row + 10);
             if (i == max - 1 && n > max) {
-                text(c, "and " + (n - i) + " more", x0, ly, 23, soft, Paint.Align.LEFT, plain);
+                text(c, "and " + (n - i) + " more", x2 + 16, at + 38, 24, soft, Paint.Align.LEFT, plain);
                 break;
             }
-            text(c, code, x0, ly, 25, s ? RED : AMBER, Paint.Align.LEFT, bold);
-            left(c, (s ? "" : "Pending: ") + Obd.describe(code), x0 + 96, ly, 22, room - 96, text, plain);
+            Faults.Fault f = m.faults.get(i);
+            boolean down = pressed == FAULT + i;
+            block(c, x2, at, fw, row, down ? accent : card, down ? accent : edge);
+            spot(c, x2 + 26, at + row / 2, 11, f.pending ? inkSoft : f.level == 2 ? DEEP_RED : AMBER);
+            float space = fw - (f.pending ? 130 : 62);
+            p.setTypeface(bold);
+            p.setTextSize(24);
+            if (p.measureText(f.title) <= space) left(c, f.title, x2 + 48, at + row / 2 + 9, 26, space, down ? onAccent : ink, bold);
+            else wrap(c, f.title, x2 + 48, at + 27, 20, 23, space, down ? onAccent : ink, bold);
+            if (f.pending) text(c, "maybe", x2 + fw - 14, at + row / 2 + 8, 19, down ? onAccent : inkSoft, Paint.Align.RIGHT, plain);
+            hit(FAULT + i, x2, at, fw, row);
         }
-        float half = (room - 12) / 2;
-        button(c, CODES_READ, Icons.SEARCH, "Read codes", x0, y1 - 72, half, 72, true);
-        button(c, CODES_CLEAR, -1, m.clearArmed ? "Tap again to clear" : "Clear codes", x0 + half + 12, y1 - 72, half, 72, false);
+        float third = (room - 24) / 3;
+        button(c, CHECK, -1, wide ? "Check a used car" : "Used car", x0, y1 - 72, third, 72, true);
+        button(c, CODES_READ, -1, "Look again", x0 + third + 12, y1 - 72, third, 72, false);
+        button(c, CODES_CLEAR, -1, m.clearArmed ? "Tap again" : "Clear faults", x0 + 2 * third + 24, y1 - 72, third, 72, false);
+    }
+
+    /** One fault, explained. */
+    private void fault(Canvas c) {
+        Faults.Fault f = m.fault;
+        if (f == null) return;
+        float w = x1 - x0;
+        left(c, f.title, x0, y0 + 32, 34, w, text, bold);
+        left(c, f.code + (f.pending ? ", seen once so far. It may come to nothing" : ""), x0, y0 + 62, 22, w, soft, plain);
+        float y = y0 + 78, h = (y1 - y - 24) / 3;
+        note(c, "What it means", f.means, y, h, 0);
+        note(c, "Check this first", f.check, y + h + 12, h, 0);
+        note(c, "OK to drive?", f.advice(), y + 2 * h + 24, h, f.level == 2 ? 2 : 0);
+    }
+
+    /** What a car's own computer says about how it's being sold. */
+    private void check(Canvas c) {
+        Check k = m.check;
+        float w = x1 - x0;
+        if (k == null) {
+            left(c, "Used car check", x0, y0 + 32, 34, w, text, bold);
+            wrap(c, m.checkState, x0, y0 + 76, 26, 34, w, soft, plain);
+            return;
+        }
+        int fill = k.level() == 2 ? DEEP_RED : k.level() == 1 ? AMBER : 0xFF1E8E3E, main = k.level() == 1 ? ON_AMBER : 0xFFFFFFFF;
+        block(c, x0, y0, w, 92, fill, fill);
+        icons.draw(c, k.level() == 0 ? Icons.TICK : Icons.WARN, x0 + 46, y0 + 46, 48, main);
+        left(c, k.verdict(), x0 + 86, y0 + 58, 36, w - 104, main, bold);
+        float y = y0 + 104, h = (y1 - y - 12) / 2;
+        if (!wide) h = Math.min(h, 210);
+        note(c, "What the car says", k.why(m.mph), y, h, 0);
+        note(c, "What to do", k.advice(), y + h + 12, h, 0);
+    }
+
+    private void note(Canvas c, String name, String words, float y, float h, int level) {
+        int fill = level == 2 ? DEEP_RED : card, main = level == 2 ? 0xFFFFFFFF : ink;
+        block(c, x0, y, x1 - x0, h, fill, level == 2 ? fill : edge);
+        text(c, name, x0 + 18, y + 30, 20, level == 2 ? main : inkSoft, Paint.Align.LEFT, plain);
+        wrap(c, words, x0 + 18, y + 60, 25, 30, x1 - x0 - 34, main, bold);
     }
 
     private int find(float x, float y) {

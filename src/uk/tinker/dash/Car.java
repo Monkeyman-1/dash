@@ -34,8 +34,22 @@ final class Car {
         if (s == null) codeState = "The car gave no clear answer";
         else if (stored.isEmpty() && pending.isEmpty())
             codeState = p == null ? "No stored faults. Pending not readable" : "No faults found";
-        else codeState = stored.size() + " stored, " + pending.size() + " pending";
+        else codeState = (stored.isEmpty() ? "" : stored.size() == 1 ? "1 fault" : stored.size() + " faults")
+                + (stored.isEmpty() || pending.isEmpty() ? "" : ", ") + (pending.isEmpty() ? "" : pending.size() + " maybe");
     }
+
+    private Check check;
+    private String checkState = "";
+
+    synchronized void setCheck(Check c, String state) {
+        check = c;
+        checkState = state;
+    }
+
+    synchronized Check check() { return check; }
+
+    /** Why there is no answer yet, or "". */
+    synchronized String checkState() { return checkState; }
 
     synchronized void setCodeState(String s) { codeState = s; }
 

@@ -97,6 +97,15 @@ final class Elm {
         car.setCodes(stored, pending);
     }
 
+    /** For looking over a used car: its faults, and whether they were wiped not long ago. */
+    void check() throws IOException {
+        readCodes();
+        Check c = Check.read(ask("0101", 5000));
+        if (c != null && has[Obd.WARM_UPS]) c.warmUps = Obd.value(ask("0130", 5000), Obd.WARM_UPS);
+        if (c != null && has[Obd.WIPED_KM]) c.km = Obd.value(ask("0131", 5000), Obd.WIPED_KM);
+        car.setCheck(c, c == null ? "The car gave no clear answer" : "");
+    }
+
     boolean clearCodes() throws IOException {
         for (String s : Obd.lines(ask("04", 15000))) if (s.startsWith("44")) return true;
         return false;

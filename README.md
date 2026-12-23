@@ -11,7 +11,7 @@ Car dashboard and home screen for a Vodafone Smart First 6 (Android 4.4.2). Pack
 - `Obd`, `Elm`, `Car`, `Trip`, `Recorder`, `Drive`, `Model` and `Demo` are plain Java. The rest is Android.
 - Set up for a 2001 Ford Fiesta Flight, expected to use SAE J1850 PWM (ELM protocol 1).
 - Needs a Bluetooth Classic ELM327 plug that supports J1850 PWM. Bluetooth LE only and Wi-Fi plugs won't connect.
-- Warning limits for coolant and battery in `Model` suit a Mk5 Fiesta but are not Ford's own figures.
+- Warning limits in `Health` suit a Mk5 Fiesta but are not Ford's own figures. `assets/faults.txt` explains fault codes.
 - `BlackBox` saves each drive in the app's private storage on the phone. Drives are never uploaded.
 - The typefaces are Nunito, Barlow, Jost and Fredoka from Google Fonts, cut down to Latin letters (SIL Open Font License, in `assets/OFL.txt`).
 - `Style` lists the looks. A new one is one more entry there and two font files.
