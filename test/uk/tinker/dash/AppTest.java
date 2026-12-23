@@ -16,11 +16,14 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 19, manifest = Config.NONE, shadows = AppTest.Audio.class)
 public class AppTest {
-    /** The test library has no media buttons. */
+    /** The test library has no media buttons or volume. */
     @org.robolectric.annotation.Implements(android.media.AudioManager.class)
     public static class Audio extends org.robolectric.shadows.ShadowAudioManager {
         @org.robolectric.annotation.Implementation
         public void registerMediaButtonEventReceiver(android.content.ComponentName c) { }
+        @org.robolectric.annotation.Implementation
+        public void adjustStreamVolume(int stream, int by, int flags) { volume += by; }
+        static int volume;
     }
 
     @Test public void startsTapsEverythingAndStops() {
@@ -55,6 +58,13 @@ public class AppTest {
             }
             a.tap(DashView.DEMO);
         }
+        for (int k : new int[]{android.view.KeyEvent.KEYCODE_MENU, android.view.KeyEvent.KEYCODE_VOLUME_UP}) {
+            a.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, k));
+            a.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, k));
+        }
+        assertEquals("a short press is still the volume", 1, Audio.volume);
+        a.sendBroadcast(new Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS).putExtra("reason", "recentapps"));
+        a.run();
         Location l = new Location("gps");
         l.setSpeed(13.41f);
         a.tap(DashView.DEMO);

@@ -33,6 +33,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.provider.Settings;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
@@ -71,6 +72,10 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
     private Updater updater;
     private Wifi wifi;
     private PhoneLink phone;
+    private final Feed feed = new Feed();
+    private PhoneTalk talk;
+    /** Whose music the Music screen shows: 0 for whichever makes sense, or Model.FROM_HERE or FROM_PHONE once chosen. */
+    private int musicFrom;
     private Radio radio;
     private Intent fmApp;
     private boolean wasOnline, busy;
@@ -79,7 +84,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
     private LocationManager gps;
     private ToneGenerator tone;
     private Location fix;
-    private long onlineAt, fixAt, last, demoStart, clearBy, deleteBy, savedAt, hotBeepAt;
+    private long onlineAt, fixAt, last, demoStart, clearBy, deleteBy, savedAt, hotBeepAt, startedAt;
     private boolean wasSpeeding, portrait, visible;
 
     private final BroadcastReceiver power = new BroadcastReceiver() {
@@ -131,6 +136,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
     @Override protected void onStart() {
         super.onStart();
         visible = true;
+        startedAt = Car.now();
+        registerReceiver(recents, new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS));
         registerReceiver(power, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         if (gps.getAllProviders().contains(LocationManager.GPS_PROVIDER))
             gps.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500, 0, this);
@@ -172,12 +179,15 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
         BlackBox.rpm = Float.NaN;
         wifi.stop();
         phone.stop();
+        if (talk != null) talk.end();
+        talk = null;
         handler.removeCallbacks(this);
         saveTrip();
         if (link != null) link.end();
         link = null;
         gps.removeUpdates(this);
         unregisterReceiver(power);
+        unregisterReceiver(recents);
         if (tone != null) tone.release();
         tone = null;
         super.onStop();
@@ -185,7 +195,10 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        // The home button. From another app it only comes back here.
+        boolean here = m.page == Model.DRIVE && i.hasCategory(Intent.CATEGORY_HOME) && Car.now() - startedAt > 1500;
         go(Model.DRIVE);
+        if (here) tap(DashView.playId(m.source()));
     }
 
     @Override public void onBackPressed() {
@@ -193,6 +206,58 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
         else if (m.page >= Model.ENGINE) go(Model.MENU);
         else if (m.page != Model.DRIVE) go(Model.DRIVE);
         else if (!isHome()) super.onBackPressed();
+        else tap(DashView.NIGHT);
+    }
+
+    // The phone's own buttons, so that the common things can be done by feel.
+
+    /** The third button under the screen: round the driving screens on the move, or the menu when parked. */
+    private void thirdButton() {
+        boolean driving = !Float.isNaN(m.kmh) && m.kmh > 5;
+        if (!driving) go(m.page == Model.MENU ? Model.DRIVE : Model.MENU);
+        else go(m.page == Model.DRIVE ? Model.RADIO : m.page == Model.RADIO ? Model.MUSIC : Model.DRIVE);
+    }
+
+    private final BroadcastReceiver recents = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            // Android keeps this button for its list of recent apps, but says so first, and the list can be closed again.
+            if (!"recentapps".equals(i.getStringExtra("reason"))) return;
+            thirdButton();
+            handler.postDelayed(new Runnable() {
+                @Override public void run() { sendBroadcast(new Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)); }
+            }, 150);
+        }
+    };
+
+    private static boolean volume(int key) { return key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN; }
+
+    @Override public boolean onKeyDown(int key, KeyEvent e) {
+        if (volume(key)) {
+            e.startTracking();
+            return true;
+        }
+        if (key != KeyEvent.KEYCODE_MENU) return super.onKeyDown(key, e);
+        if (e.getRepeatCount() == 0) thirdButton();
+        return true;
+    }
+
+    /** Holding a volume button skips to the next or last song or station. */
+    @Override public boolean onKeyLongPress(int key, KeyEvent e) {
+        if (!volume(key)) return super.onKeyLongPress(key, e);
+        boolean on = key == KeyEvent.KEYCODE_VOLUME_UP;
+        int from = m.source();
+        if (from == Model.FROM_PHONE) press(on ? "next" : "prev");
+        else if (from == Model.FROM_RADIO) radio.step(on ? 1 : -1);
+        else if (on) player.next();
+        else player.back();
+        return true;
+    }
+
+    @Override public boolean onKeyUp(int key, KeyEvent e) {
+        if (!volume(key)) return super.onKeyUp(key, e);
+        if (e.isTracking() && !e.isCanceled()) ((AudioManager) getSystemService(AUDIO_SERVICE)).adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                key == KeyEvent.KEYCODE_VOLUME_UP ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+        return true;
     }
 
     private boolean isHome() {
@@ -315,9 +380,18 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
         long now = Car.now();
         double sec = last == 0 ? 0 : (now - last) / 1000.0;
         last = now;
-        if (m.demo) demo.fill(m, (now - demoStart) / 1000.0);
-        else live(now);
-        if (m.demo) m.check = Demo.check();
+        if (!m.demo) live(now);
+        String address = prefs.getString("phone", null);
+        if (address != null && (talk == null || !talk.address.equals(address))) {
+            if (talk != null) talk.end();
+            talk = new PhoneTalk(address, feed);
+            talk.start();
+        }
+        feed.fill(m, now);
+        if (m.demo) {
+            demo.fill(m, (now - demoStart) / 1000.0);
+            m.check = Demo.check();
+        }
         // Stays on until the revs have clearly dropped, so it doesn't flicker at the edge.
         m.shifting = m.shiftAt > 0 && m.rpm >= (m.shifting ? m.shiftAt - 200 : m.shiftAt);
         // Two and a half flashes a second. Faster than three can set off seizures.
@@ -357,10 +431,12 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
             wasOnline = online;
         }
         phone.tick(now, wasOnline);
+        if (!m.linked) musicFrom = 0;
+        m.fromPhone = m.linked && (musicFrom == 0 ? m.songCount == 0 || m.phoneOn && !m.playing : musicFrom == Model.FROM_PHONE);
         updater.tick(now);
         offerUpdate(now);
         m.wifi = wifi.state;
-        m.phone = phone.state;
+        m.phone = m.linked ? "Linked" : phone.state;
         m.station = radio.current().name;
         m.radioState = radio.state;
         m.radioOn = radio.on;
@@ -491,9 +567,21 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
                     }
                 }
                 break;
-            case DashView.PREV: player.back(); break;
-            case DashView.PLAY: player.toggle(); break;
-            case DashView.NEXT: player.next(); break;
+            case DashView.PREV:
+                if (m.fromPhone) press("prev");
+                else player.back();
+                break;
+            case DashView.PLAY:
+                if (m.fromPhone && m.page == Model.MUSIC) press("play");
+                else player.toggle();
+                break;
+            case DashView.NEXT:
+                if (m.fromPhone) press("next");
+                else player.next();
+                break;
+            case DashView.PHONE_PLAY: press("play"); break;
+            case DashView.MUSIC_FROM: musicFrom = m.fromPhone ? Model.FROM_HERE : Model.FROM_PHONE; break;
+            case DashView.NOTE: feed.hideNote(); break;
             case DashView.SHUFFLE: player.setShuffle(!player.shuffle); break;
             case DashView.SONGS: pickSong(); break;
             case DashView.PLUG: pickPlug(); break;
@@ -536,6 +624,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
             default:
         }
     }
+
+    private void press(String what) { if (talk != null) talk.press(what); }
 
     private void nameStations() {
         String[] n = new String[radio.stations.size()];
@@ -659,7 +749,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
         String[] names = new String[found.size() + 1];
         for (int i = 0; i < found.size(); i++) names[i] = PhoneLink.name(found.get(i));
         names[found.size()] = "Pair a phone…";
-        show(new AlertDialog.Builder(this).setTitle("Get online through").setItems(names, new DialogInterface.OnClickListener() {
+        show(new AlertDialog.Builder(this).setTitle("Which phone is yours?").setItems(names, new DialogInterface.OnClickListener() {
             @Override public void onClick(DialogInterface d, int i) {
                 if (i == found.size()) startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
                 else phone.use(found.get(i));

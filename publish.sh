@@ -6,6 +6,7 @@ cd "$(dirname "$0")"
 code=$(sed -n 's/.*versionCode="\([0-9]*\)".*/\1/p' AndroidManifest.xml)
 name=$(sed -n 's/.*versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
 ./build.sh
+./phone/build.sh
 got=$(apksigner verify --print-certs dash.apk 2>/dev/null | sed -n 's/.*SHA-256 digest: //p' | head -1)
 [ "$got" = 07a3a9330119bb1b608610b2ab5d4f19de13195ace94ad40cae94048870867b0 ] || { echo "Wrong signing key"; exit 1; }
 rm -rf build/updates
@@ -19,6 +20,7 @@ if [ -f version.json ]; then
 fi
 rm -f dash-*.apk
 cp ../../dash.apk "dash-$name.apk"
+cp ../../link.apk link.apk  # the driver's own phone
 cp ../../dash.apk dash.apk  # always the newest, for installing by hand
 shell=$(sed -n 's/.* VERSION = \([0-9]*\);.*/\1/p' ../../src/uk/tinker/dash/Shell.java)
 sum=$(sha256sum "dash-$name.apk" | cut -d' ' -f1)

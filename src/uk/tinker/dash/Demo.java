@@ -47,6 +47,17 @@ final class Demo {
         m.link = "DEMO";
         m.stored = cleared ? Collections.<String>emptyList() : Arrays.asList("P0301", "P0420");
         m.pending = cleared ? Collections.<String>emptyList() : Arrays.asList("P0171");
+        // What Dash Link would send, coming and going so that both looks are seen.
+        double s = t % 40;
+        m.nav = s > 14;
+        m.navFar = s < 27 ? "300 yd" : "50 yd";
+        m.navRoad = "Turn left onto Station Road";
+        m.navEta = "11:55";
+        m.navIcon = "";
+        boolean say = s > 20 && s < 28;
+        m.noteWho = say ? "Sam" : "";
+        m.noteText = say ? "Running ten minutes late, see you there" : "";
+        m.noteCall = false;
         m.codeState = cleared ? "No faults found" : "2 faults, 1 maybe";
     }
 }

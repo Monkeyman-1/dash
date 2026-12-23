@@ -8,7 +8,7 @@ import android.graphics.RectF;
 /** Small pictures, drawn on a 24 by 24 grid centred on nought. */
 final class Icons {
     static final int DIAL = 0, RADIO = 1, NOTE = 2, ROUTE = 3, MENU = 4, DOWN = 5, APPS = 6, HALF = 7, PHONE = 8, WARN = 9, WIFI = 10,
-            LINK = 11, HOME = 12, PLUG = 13, PLAY = 14, PAUSE = 15, STOP = 16, BACK = 17, NEXT = 18, SEARCH = 19, MIX = 20, LIST = 21, PIN = 22, BRUSH = 23, TICK = 24;
+            LINK = 11, HOME = 12, PLUG = 13, PLAY = 14, PAUSE = 15, STOP = 16, BACK = 17, NEXT = 18, SEARCH = 19, MIX = 20, LIST = 21, PIN = 22, BRUSH = 23, TICK = 24, LEFT = 25, RIGHT = 26, AHEAD = 27, TALK = 28, CALL = 29;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private final Path path = new Path();
@@ -142,6 +142,34 @@ final class Icons {
                     dot(-9, i * 7, 1.6f);
                     line(-4, i * 7, 10, i * 7);
                 }
+                break;
+            case LEFT:
+            case RIGHT:
+                if (icon == LEFT) c.scale(-1, 1);
+                p.setStrokeWidth(3.2f);
+                line(-6, 10, -6, -2);
+                line(-6, -2, 7, -2);
+                line(2, -8, 8, -2);
+                line(2, 4, 8, -2);
+                break;
+            case AHEAD:
+                p.setStrokeWidth(3.2f);
+                line(0, 10, 0, -8);
+                line(-6, -3, 0, -9);
+                line(6, -3, 0, -9);
+                break;
+            case TALK:
+                box(-10, -9, 10, 5, false);
+                line(-5, 5, -6, 10);
+                line(-6, 10, 0, 5);
+                break;
+            case CALL:
+                p.setStrokeWidth(4.5f);
+                line(-7, -7, -5, 0);
+                line(-5, 0, 0, 5);
+                line(0, 5, 7, 7);
+                line(-7, -8, -4, -7);
+                line(8, 4, 7, 7);
                 break;
             case TICK:
                 line(-8, 0, -2.5f, 6);

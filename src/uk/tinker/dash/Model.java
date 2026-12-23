@@ -40,6 +40,15 @@ final class Model {
     String song = "", artist = "";
     int songPos, songLen, songCount;
     boolean playing, shuffle;
+    // From the driver's own phone, through Dash Link.
+    boolean linked, nav, noteCall, phoneOn;
+    String navFar = "", navRoad = "", navEta = "";
+    /** The arrow as a base64 picture, or "". */
+    String navIcon = "";
+    String noteWho = "", noteText = "", phoneSong = "", phoneArtist = "";
+    int phonePos, phoneLen;
+    /** The Music screen is showing the phone's music, not the songs on here. */
+    boolean fromPhone;
     String plug = "", mount = "";
     String update = "", version = "";
     boolean updateReady, home;
@@ -48,6 +57,13 @@ final class Model {
     String[] stations = {};
     int preset = -1;
     boolean radioOn, fm;
+
+    static final int FROM_RADIO = 0, FROM_HERE = 1, FROM_PHONE = 2;
+
+    /** Where the sound is coming from, or would if play was pressed on the Drive screen. */
+    int source() {
+        return playing ? FROM_HERE : radioOn ? FROM_RADIO : linked && phoneSong.length() > 0 ? FROM_PHONE : FROM_RADIO;
+    }
 
     float speed(float k) { return mph ? k * 0.621371f : k; }
 

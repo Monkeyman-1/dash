@@ -2,11 +2,15 @@ package uk.tinker.dash;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.util.Base64;
 import android.view.MotionEvent;
 import android.view.View;
 import java.io.IOException;
@@ -23,7 +27,7 @@ final class DashView extends View {
 
     static final int NAV = 0, TABS = 5;
     static final int CODES_READ = 22, CODES_CLEAR = 23, OLDER = 25, NEWER = 26, MAP = 27, DELETE = 28, RESCAN = 29,
-            PREV = 30, PLAY = 31, NEXT = 32, SHUFFLE = 33, SONGS = 34,
+            PREV = 30, PLAY = 31, NEXT = 32, SHUFFLE = 33, SONGS = 34, PHONE_PLAY = 35, MUSIC_FROM = 36, NOTE = 37,
             PLUG = 40, DEMO = 41, UNITS = 42, REDLINE = 43, ALERT = 44, NIGHT = 45, MOUNT = 46, APPS = 47, UPDATE = 48, WIFI = 49,
             PHONE = 50, HOME = 51, SHIFT = 52, ENGINE = 53, STYLE = 54, CHECK = 55, PRESET = 60, RADIO_PLAY = 70, FIND = 71, FM = 72, LOOK = 80, FAULT = 100;
     private static final String[] NAMES = {"Drive", "Radio", "Music", "Drives", "Menu"};
@@ -306,11 +310,14 @@ final class DashView extends View {
         if (wide) {
             float x = 578, w = x1 - x, h = (y1 - y0 - 24) / 3;
             tint(0);
-            if (revs) engineReading(c, true, x, y0, w, h);
-            else reading(c, "This drive", tenth(m.speed((float) m.trip.km)), u, 0, x, y0, w, h);
-            tint(1);
-            if (revs) engineReading(c, false, x, y0 + h + 12, w, h);
-            else time(c, "Time moving", m.trip.movingSec, x, y0 + h + 12, w, h);
+            if (m.nav) turn(c, x, y0, w, 2 * h + 12);
+            else {
+                if (revs) engineReading(c, true, x, y0, w, h);
+                else reading(c, "This drive", tenth(m.speed((float) m.trip.km)), u, 0, x, y0, w, h);
+                tint(1);
+                if (revs) engineReading(c, false, x, y0 + h + 12, w, h);
+                else time(c, "Time moving", m.trip.movingSec, x, y0 + h + 12, w, h);
+            }
             tint(2);
             playing(c, x, y0 + 2 * h + 24, w, h);
             tint = 0;
@@ -318,11 +325,14 @@ final class DashView extends View {
         }
         float w = (x1 - x0 - 12) / 2, h = 104, y = 484;
         tint(0);
-        if (revs) engineReading(c, true, x0, y, w, h);
-        else reading(c, "This drive", tenth(m.speed((float) m.trip.km)), u, 0, x0, y, w, h);
-        tint(1);
-        if (revs) engineReading(c, false, x0 + w + 12, y, w, h);
-        else time(c, "Time moving", m.trip.movingSec, x0 + w + 12, y, w, h);
+        if (m.nav) turn(c, x0, y, x1 - x0, h);
+        else {
+            if (revs) engineReading(c, true, x0, y, w, h);
+            else reading(c, "This drive", tenth(m.speed((float) m.trip.km)), u, 0, x0, y, w, h);
+            tint(1);
+            if (revs) engineReading(c, false, x0 + w + 12, y, w, h);
+            else time(c, "Time moving", m.trip.movingSec, x0 + w + 12, y, w, h);
+        }
         tint(2);
         playing(c, x0, y + h + 12, x1 - x0, y1 - y - h - 12);
         tint = 0;
@@ -366,17 +376,25 @@ final class DashView extends View {
 
     /** One big bubble for the dial, and small ones beside or under it. */
     private void bubbles(Canvas c, boolean revs) {
-        boolean say = m.advice.length() > 0;
+        boolean say = m.advice.length() > 0 || m.noteWho.length() > 0;
         dial(c, wide ? 312 : W / 2, wide ? 240 : 264, wide ? 184 : 182, revs);
-        if (wide) {
+        if (m.nav) {
+            if (wide) {
+                turn(c, 536, y0, x1 - 536, 290);
+                playing(c, 536, y0 + 302, x1 - 536, y1 - y0 - 302);
+            } else {
+                turn(c, x0, 478, x1 - x0, 106);
+                playing(c, x0, 596, x1 - x0, y1 - 596);
+            }
+        } else if (wide) {
             ball(c, 0, revs, 604, 98, 86);
             ball(c, 1, revs, 712, say ? 214 : 232, 76);
-            if (say) advice(c, 520, 316, x1 - 520, y1 - 316);
+            if (say) playing(c, 520, 316, x1 - 520, y1 - 316);
             else ball(c, 2, revs, 600, 372, 94);
         } else if (say) {
             ball(c, 0, revs, 150, 530, 66);
             ball(c, 1, revs, 330, 530, 66);
-            advice(c, x0, 608, x1 - x0, y1 - 608);
+            playing(c, x0, 608, x1 - x0, y1 - 608);
         } else {
             ball(c, 0, revs, 92, 540, 78);
             ball(c, 1, revs, 240, 610, 78);
@@ -391,10 +409,10 @@ final class DashView extends View {
         int main = level == 2 || level == 0 && which == 0 ? 0xFFFFFFFF : 0xFF1C0A00;
         gloss.bubble(c, x, y, rad, color);
         if (which == 2) {
-            boolean on = m.playing || m.radioOn;
-            icons.draw(c, !on ? Icons.PLAY : m.playing ? Icons.PAUSE : Icons.STOP, x, y - rad * 0.22f, rad * 0.62f, main);
-            fit(c, m.playing ? m.song : m.station, x, y + rad * 0.36f, 25, 17, rad * 1.72f, main, Paint.Align.CENTER, bold);
-            hit(m.playing ? PLAY : RADIO_PLAY, x - rad, y - rad, 2 * rad, 2 * rad);
+            int from = m.source();
+            icons.draw(c, playIcon(from), x, y - rad * 0.22f, rad * 0.62f, main);
+            fit(c, from == Model.FROM_HERE ? m.song : from == Model.FROM_PHONE ? m.phoneSong : m.station, x, y + rad * 0.36f, 25, 17, rad * 1.72f, main, Paint.Align.CENTER, bold);
+            hit(playId(from), x - rad, y - rad, 2 * rad, 2 * rad);
             return;
         }
         String value, name;
@@ -440,7 +458,8 @@ final class DashView extends View {
         for (float v = 0; v < top - step / 4; v += step)
             text(c, Integer.toString(Math.round(revs ? v / 1000 : v)), x0 + v / top * w, foot + 26, 24, revs && v >= m.redline ? RED : text, Paint.Align.LEFT, bold);
         float y = foot + 38, h = wide ? 86 : 92, third = (w - 16) / 3, half = (w - 8) / 2, tile = wide ? third : half;
-        if (revs) {
+        if (m.nav) turn(c, x0, y, 2 * tile + 8, h);
+        else if (revs) {
             engineReading(c, true, x0, y, tile, h);
             engineReading(c, false, x0 + tile + 8, y, tile, h);
         } else {
@@ -578,43 +597,122 @@ final class DashView extends View {
 
     /** Runs text over as many lines as it needs. Returns where the next line would go. */
     private float wrap(Canvas c, String s, float x, float y, float size, float step, float max, int color, Typeface f) {
-        p.setTypeface(f);
-        p.setTextSize(size);
+        return wrap(c, s, x, y, size, step, max, Float.MAX_VALUE, color, f);
+    }
+
+    /** The same, but cut short at the last line that fits above bottom. */
+    private float wrap(Canvas c, String s, float x, float y, float size, float step, float max, float bottom, int color, Typeface f) {
+        String[] words = s.split(" ");
         String line = "";
-        for (String word : s.split(" ")) {
-            String more = line.length() == 0 ? word : line + " " + word;
+        for (int i = 0; i < words.length; i++) {
+            p.setTypeface(f);
+            p.setTextSize(size);
+            String more = line.length() == 0 ? words[i] : line + " " + words[i];
             if (p.measureText(more) > max && line.length() > 0) {
+                if (y + step > bottom) {
+                    fit(c, more + "…", x, y, size, size, max, color, Paint.Align.LEFT, f);
+                    return y + step;
+                }
                 text(c, line, x, y, size, color, Paint.Align.LEFT, f);
                 y += step;
-                more = word;
+                more = words[i];
             }
             line = more;
         }
-        text(c, line, x, y, size, color, Paint.Align.LEFT, f);
+        fit(c, line, x, y, size, size, max, color, Paint.Align.LEFT, f);
         return y + step;
     }
 
     /** What is on, with one button to start or stop it. */
     private void playing(Canvas c, float x, float y, float w, float h) {
+        // A message gives way only to something urgent about the car.
+        if (m.noteWho.length() > 0 && !(m.adviceLevel == 2 && m.advice.length() > 0)) {
+            message(c, x, y, w, h);
+            return;
+        }
         if (m.advice.length() > 0) {
             advice(c, x, y, w, h);
             return;
         }
-        boolean music = m.playing;
-        int id = music ? PLAY : RADIO_PLAY;
-        boolean on = music || m.radioOn;
+        int from = m.source();
+        boolean radio = from == Model.FROM_RADIO, here = from == Model.FROM_HERE;
         card(c, x, y, w, h);
         boolean tall = wide && h > 100;
         float size = Math.min(64, h - 28), bx = x + w - size / 2 - 14, by = tall ? y + h - size / 2 - 12 : y + h / 2;
         float room = tall ? w - 32 : w - size - 40;
-        left(c, music ? "Music" : "Radio", x + 16, y + 34, 20, room, inkSoft, plain);
-        left(c, music ? m.song : m.station, x + 16, y + 62, 24, room, ink, bold);
-        if (h > 100 && (on || m.radioState.length() > 0))
-            left(c, music ? m.artist : m.radioState, x + 16, tall ? y + h - 20 : y + 88, 18, w - size - 46, inkSoft, plain);
+        left(c, here ? "Music" : radio ? "Radio" : "Your phone", x + 16, y + 34, 20, room, inkSoft, plain);
+        left(c, here ? m.song : radio ? m.station : m.phoneSong, x + 16, y + 62, 24, room, ink, bold);
+        if (h > 100 && (!radio || m.radioOn || m.radioState.length() > 0))
+            left(c, here ? m.artist : radio ? m.radioState : m.phoneArtist, x + 16, tall ? y + h - 20 : y + 88, 18, w - size - 46, inkSoft, plain);
         p.setColor(accent);
         c.drawCircle(bx, by, size / 2, p);
-        icons.draw(c, !on ? Icons.PLAY : music ? Icons.PAUSE : Icons.STOP, bx, by, size * 0.5f, onAccent);
-        hit(id, x, y, w, h);
+        icons.draw(c, playIcon(from), bx, by, size * 0.5f, onAccent);
+        hit(playId(from), x, y, w, h);
+    }
+
+    private int playIcon(int from) {
+        return from == Model.FROM_RADIO ? m.radioOn ? Icons.STOP : Icons.PLAY : (from == Model.FROM_HERE ? m.playing : m.phoneOn) ? Icons.PAUSE : Icons.PLAY;
+    }
+
+    static int playId(int from) { return from == Model.FROM_RADIO ? RADIO_PLAY : from == Model.FROM_HERE ? PLAY : PHONE_PLAY; }
+
+    /** Who it's from and how it starts. It goes away by itself, or with a tap. */
+    private void message(Canvas c, float x, float y, float w, float h) {
+        card(c, x, y, w, h);
+        boolean slim = h < 100;
+        icons.draw(c, m.noteCall ? Icons.CALL : Icons.TALK, x + 28, y + (slim ? 24 : 32), slim ? 22 : 26, ink);
+        left(c, m.noteWho, x + 50, y + (slim ? 32 : 40), 24, w - 62, ink, bold);
+        float size = slim ? 18 : w > 250 ? 23 : 20;
+        wrap(c, m.noteText, x + 16, y + (slim ? 56 : 70), size, size + 3, w - 30, y + h - 8, ink, plain);
+        hit(NOTE, x, y, w, h);
+    }
+
+    // The next turn
+
+    private String arrowOf = "";
+    private Bitmap arrow;
+    private final Paint tinted = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private int tintedTo;
+
+    /** How far, which way and onto what, as sent by the driver's phone. */
+    private void turn(Canvas c, float x, float y, float w, float h) {
+        card(c, x, y, w, h);
+        boolean tall = h > w, slim = h < 100;
+        float size = tall ? 92 : h - 24, ax = x + 16 + size / 2, ay = tall ? y + 16 + size / 2 : y + h / 2;
+        arrow(c, ax, ay, size);
+        if (tall) {
+            fit(c, m.navFar, x + 16, y + 158, 46, 26, w - 30, ink, Paint.Align.LEFT, bold);
+            wrap(c, m.navRoad, x + 16, y + 190, 22, 25, w - 28, y + h - 36, ink, bold);
+            if (m.navEta.length() > 0) left(c, "Arrive " + m.navEta, x + 16, y + h - 16, 20, w - 30, inkSoft, plain);
+            return;
+        }
+        float tx = x + size + 32, room = x + w - 14 - tx;
+        if (m.navEta.length() > 0) text(c, m.navEta, x + w - 16, y + 32, 20, inkSoft, Paint.Align.RIGHT, plain);
+        fit(c, m.navFar, tx, y + 38, 36, 24, room - 70, ink, Paint.Align.LEFT, bold);
+        wrap(c, m.navRoad, tx, y + (slim ? 60 : 64), slim ? 19 : 22, slim ? 20 : 25, room, y + h - 4, ink, bold);
+    }
+
+    /** The phone's own arrow in this style's colour, or a plain one when it sent none. */
+    private void arrow(Canvas c, float x, float y, float size) {
+        if (!m.navIcon.equals(arrowOf)) {
+            arrowOf = m.navIcon;
+            arrow = null;
+            if (arrowOf.length() > 0) try {
+                byte[] b = Base64.decode(arrowOf, Base64.DEFAULT);
+                arrow = BitmapFactory.decodeByteArray(b, 0, b.length);
+            } catch (IllegalArgumentException e) { /* draws the plain one */ }
+        }
+        if (arrow == null) {
+            String s = m.navRoad.toLowerCase(Locale.UK);
+            icons.draw(c, s.contains("left") ? Icons.LEFT : s.contains("right") ? Icons.RIGHT : Icons.AHEAD, x, y, size * 0.9f, ink);
+            return;
+        }
+        if (tintedTo != ink) {
+            tintedTo = ink;
+            tinted.setColorFilter(new PorterDuffColorFilter(ink, PorterDuff.Mode.SRC_IN));
+        }
+        r.set(x - size / 2, y - size / 2, x + size / 2, y + size / 2);
+        c.drawBitmap(arrow, null, r, tinted);
     }
 
     // Radio and music
@@ -646,7 +744,7 @@ final class DashView extends View {
 
     private void music(Canvas c) {
         float w = x1 - x0;
-        if (m.songCount == 0) {
+        if (m.songCount == 0 && !m.fromPhone) {
             float y = y0 + (wide ? 10 : 60);
             p.setColor(accent);
             c.drawCircle(x0 + 44, y + 44, 44, p);
@@ -660,32 +758,42 @@ final class DashView extends View {
                 text(c, Integer.toString(i + 1), x0 + 32, sy + 43, 32, inkSoft, Paint.Align.CENTER, bold);
                 left(c, steps[i], x0 + 62, sy + 41, 25, w - 78, ink, bold);
             }
-            button(c, RESCAN, Icons.SEARCH, "Look again", x0, y1 - 72, w, 72, true);
+            float bw = m.linked ? (w - 12) / 2 : w;
+            button(c, RESCAN, Icons.SEARCH, "Look again", x0, y1 - 72, bw, 72, true);
+            if (m.linked) button(c, MUSIC_FROM, Icons.PHONE, "Your phone", x0 + bw + 12, y1 - 72, bw, 72, false);
             return;
         }
         float y = wide ? y0 : y0 + 30, h = wide ? 166 : 190;
         card(c, x0, y, w, h);
-        left(c, m.song, x0 + 22, y + 58, 40, w - 44, ink, bold);
-        left(c, m.artist, x0 + 22, y + 92, 25, w - 44, inkSoft, plain);
+        boolean far = m.fromPhone;
+        int pos = far ? m.phonePos : m.songPos, len = far ? m.phoneLen : m.songLen;
+        left(c, !far ? m.song : m.phoneSong.length() > 0 ? m.phoneSong : "Nothing playing", x0 + 22, y + 58, 40, w - 44, ink, bold);
+        left(c, !far ? m.artist : m.phoneSong.length() > 0 ? m.phoneArtist : "on your phone", x0 + 22, y + 92, 25, w - 44, inkSoft, plain);
         float by = y + h - 54, bw = w - 44;
         r.set(x0 + 22, by, x0 + 22 + bw, by + 12);
         p.setColor(m.night ? unlit : Style.mix(card, ink, 0.2f));
         c.drawRoundRect(r, 6, 6, p);
-        if (m.songLen > 0) {
-            r.set(x0 + 22, by, x0 + 22 + Math.max(12, bw * Math.min(1f, m.songPos / (float) m.songLen)), by + 12);
+        if (len > 0) {
+            r.set(x0 + 22, by, x0 + 22 + Math.max(12, bw * Math.min(1f, pos / (float) len)), by + 12);
             p.setColor(accent);
             c.drawRoundRect(r, 6, 6, p);
         }
-        text(c, clock(m.songPos / 1000), x0 + 22, by + 36, 20, inkSoft, Paint.Align.LEFT, plain);
-        text(c, clock(m.songLen / 1000), x0 + 22 + bw, by + 36, 20, inkSoft, Paint.Align.RIGHT, plain);
+        text(c, clock(pos / 1000), x0 + 22, by + 36, 20, inkSoft, Paint.Align.LEFT, plain);
+        text(c, clock(len / 1000), x0 + 22 + bw, by + 36, 20, inkSoft, Paint.Align.RIGHT, plain);
         float foot = wide ? 72 : 84, top = y + h + 12, bh = y1 - foot - 12 - top, third = (w - 24) / 3;
         if (!wide) bh = Math.min(bh, 160);
         button(c, PREV, Icons.BACK, "", x0, top, third, bh, false);
-        button(c, PLAY, m.playing ? Icons.PAUSE : Icons.PLAY, "", x0 + third + 12, top, third, bh, true);
+        button(c, PLAY, (far ? m.phoneOn : m.playing) ? Icons.PAUSE : Icons.PLAY, "", x0 + third + 12, top, third, bh, true);
         button(c, NEXT, Icons.NEXT, "", x0 + 2 * third + 24, top, third, bh, false);
-        float half = (w - 12) / 2;
-        button(c, SHUFFLE, Icons.MIX, m.shuffle ? "Shuffle on" : "Shuffle off", x0, y1 - foot, half, foot, m.shuffle);
-        button(c, SONGS, Icons.LIST, m.songCount == 1 ? "1 song" : m.songCount + " songs", x0 + half + 12, y1 - foot, half, foot, false);
+        if (far) {
+            button(c, MUSIC_FROM, Icons.LIST, "Songs on here", x0, y1 - foot, w, foot, false);
+            return;
+        }
+        int across = m.linked ? 3 : 2;
+        float each = (w - 12 * (across - 1)) / across;
+        button(c, SHUFFLE, Icons.MIX, wide || !m.linked ? m.shuffle ? "Shuffle on" : "Shuffle off" : "Mix", x0, y1 - foot, each, foot, m.shuffle);
+        button(c, SONGS, Icons.LIST, m.songCount == 1 ? "1 song" : m.songCount + " songs", x0 + each + 12, y1 - foot, each, foot, false);
+        if (m.linked) button(c, MUSIC_FROM, Icons.PHONE, wide ? "Your phone" : "Phone", x0 + 2 * (each + 12), y1 - foot, each, foot, false);
     }
 
     // Saved drives
@@ -780,7 +888,7 @@ final class DashView extends View {
         }
         int[] id = {NIGHT, MOUNT, UNITS, ALERT, WIFI, PHONE, HOME, ENGINE};
         int[] icon = {Icons.HALF, Icons.PHONE, Icons.DIAL, Icons.WARN, Icons.WIFI, Icons.LINK, Icons.HOME, Icons.PLUG};
-        String[] name = {"Screen", "Phone sits", "Speed in", "Speed alert", "Wi-Fi", "Phone data", "Starts with", "Car plug"};
+        String[] name = {"Screen", "Phone sits", "Speed in", "Speed alert", "Wi-Fi", "Your phone", "Starts with", "Car plug"};
         String[] value = {m.night ? "Night" : "Day", m.mount, m.mph ? "mph" : "km/h",
             m.alertAt == 0 ? "Off" : m.alertAt + (m.mph ? " mph" : " km/h"), m.wifi, m.phone, m.home ? "Dash" : "Not set",
             m.demo ? "Demo" : m.hasPlug ? m.link.equals("OBD2") ? "Connected" : m.link : "None"};
