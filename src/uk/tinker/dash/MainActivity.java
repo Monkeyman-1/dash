@@ -590,7 +590,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
 
     /** Shows a list or question with Android's blue swapped for the style's colour. */
     private void show(AlertDialog d) {
-        int color = Style.ALL[m.style].accent;
+        int color = Style.ALL[m.style].onDark();
         d.show();
         View title = d.findViewById(getResources().getIdentifier("alertTitle", "id", "android"));
         if (title instanceof TextView) ((TextView) title).setTextColor(color);
@@ -615,7 +615,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Lo
                     }
                 }).setNegativeButton("Cancel", null).create();
         d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-        if (box.getBackground() != null) box.getBackground().setColorFilter(Style.ALL[m.style].accent, PorterDuff.Mode.SRC_ATOP);
+        if (box.getBackground() != null) box.getBackground().setColorFilter(Style.ALL[m.style].onDark(), PorterDuff.Mode.SRC_ATOP);
         show(d);
     }
 

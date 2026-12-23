@@ -1,6 +1,7 @@
 package uk.tinker.dash;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -14,8 +15,8 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Draws every screen. This phone's screen washes out subtle shades when seen from the side, so things to read or
- * press are dark on cream cards, and the cards sit on plain black.
+ * Draws every screen. This phone's screen washes out subtle shades when seen from the side, so writing is always far
+ * lighter or darker than its card.
  */
 final class DashView extends View {
     interface Actions { void tap(int id); }
@@ -24,13 +25,18 @@ final class DashView extends View {
     static final int CODES_READ = 22, CODES_CLEAR = 23, OLDER = 25, NEWER = 26, MAP = 27, DELETE = 28, RESCAN = 29,
             PREV = 30, PLAY = 31, NEXT = 32, SHUFFLE = 33, SONGS = 34,
             PLUG = 40, DEMO = 41, UNITS = 42, REDLINE = 43, ALERT = 44, NIGHT = 45, MOUNT = 46, APPS = 47, UPDATE = 48, WIFI = 49,
-            PHONE = 50, HOME = 51, SHIFT = 52, ENGINE = 53, STYLE = 54, CHECK = 55, PRESET = 60, RADIO_PLAY = 70, FIND = 71, FM = 72, LOOK = 80, FAULT = 90;
+            PHONE = 50, HOME = 51, SHIFT = 52, ENGINE = 53, STYLE = 54, CHECK = 55, PRESET = 60, RADIO_PLAY = 70, FIND = 71, FM = 72, LOOK = 80, FAULT = 100;
     private static final String[] NAMES = {"Drive", "Radio", "Music", "Drives", "Menu"};
     private static final int AMBER = 0xFFFFA800, ON_AMBER = 0xFF140D06, RED = 0xFFFF4030, DEEP_RED = 0xFFC41E10;
 
     // These come from the style, and change between day and night.
     private Style style = Style.ALL[0];
     private int back, text, soft, card, ink, inkSoft, edge, unlit, accent, onAccent;
+    /** At night every style is plain, which keeps the screen dark. alarm is for writing, and zone for the red part of a dial. */
+    private int skin, alarm, zone, tint;
+    private final Gloss gloss = new Gloss();
+    private Bitmap scene;
+    private int sceneOf = -1;
     private Typeface bold, plain;
 
     private final SimpleDateFormat day = new SimpleDateFormat("EEEE d MMMM", Locale.UK), hour = new SimpleDateFormat("HH:mm", Locale.UK);
@@ -85,9 +91,10 @@ final class DashView extends View {
         y1 = wide ? H - 14 : H - 102;
         wear(m.style);
         hits = 0;
+        if (skin == Style.FLAT) c.drawColor(back);
+        else backdrop(c);
         c.save();
         c.scale(unit, unit);
-        c.drawColor(back);
         if (m.flash && m.page == Model.DRIVE) shiftUp(c);
         else {
             switch (m.page) {
@@ -106,6 +113,22 @@ final class DashView extends View {
         c.restore();
     }
 
+    /** Drawn once and kept, since it has far too much shading to draw many times a second. */
+    private void backdrop(Canvas c) {
+        if (scene == null || scene.getWidth() != getWidth() || scene.getHeight() != getHeight()) {
+            if (scene != null) scene.recycle();
+            scene = Bitmap.createBitmap(getWidth(), getHeight(), Bitmap.Config.ARGB_8888);
+            sceneOf = -1;
+        }
+        if (sceneOf != skin) {
+            sceneOf = skin;
+            Canvas in = new Canvas(scene);
+            in.scale(unit, unit);
+            gloss.scene(in, skin, W, H);
+        }
+        c.drawBitmap(scene, 0, 0, null);
+    }
+
     /** Puts on the colours and lettering of a style. */
     private void wear(int i) {
         style = Style.ALL[i];
@@ -116,11 +139,15 @@ final class DashView extends View {
         back = m.night ? 0xFF000000 : style.back;
         text = m.night ? style.dim : style.card;
         soft = Style.mix(text, back, m.night ? 0.25f : 0.14f);
-        card = m.night ? Style.mix(0xFF000000, style.dim, 0.14f) : style.card;
+        skin = m.night ? Style.FLAT : style.skin;
+        card = m.night ? Style.mix(0xFF000000, style.dim, 0.14f) : skin == Style.FLAT ? style.card : style.fill;
         ink = m.night ? style.dim : style.ink;
         inkSoft = Style.mix(ink, card, m.night ? 0.25f : 0.32f);
         edge = m.night ? Style.mix(0xFF000000, style.dim, 0.5f) : card;
-        unlit = Style.mix(back, text, m.night ? 0.2f : 0.27f);
+        unlit = skin == Style.BUBBLE || skin == Style.JELLY ? 0x59000000 : skin == Style.GLASS ? 0x4DFFFFFF : Style.mix(back, text, m.night ? 0.2f : 0.27f);
+        boolean pale = skin == Style.BUBBLE || skin == Style.GLASS;
+        alarm = pale ? 0xFFFFE94A : skin == Style.JELLY || skin == Style.ICE ? DEEP_RED : RED;
+        zone = pale ? 0xA6FFE94A : DEEP_RED;
     }
 
     // Shared parts
@@ -141,6 +168,8 @@ final class DashView extends View {
         if (w > max) {
             size = Math.max(min, size * max / w * 0.98f);
             p.setTextSize(size);
+            // Letters don't shrink evenly at small sizes.
+            while (size > min && p.measureText(s) > max) p.setTextSize(size = Math.max(min, size * 0.97f));
             if (p.measureText(s) > max) {
                 int n = p.breakText(s, true, max - p.measureText("…"), null);
                 s = s.substring(0, n).trim() + "…";
@@ -156,6 +185,10 @@ final class DashView extends View {
     }
 
     private void block(Canvas c, float x, float y, float w, float h, int fill, int line) {
+        if (skin != Style.FLAT) {
+            gloss.panel(c, skin, style.corner, x, y, w, h, tint != 0 && fill == card ? tint : fill);
+            return;
+        }
         float round = Math.min(style.corner, h / 2);
         r.set(x, y, x + w, y + h);
         p.setColor(line);
@@ -206,18 +239,23 @@ final class DashView extends View {
         else text(c, m.clock, 16, 38, 27, text, Paint.Align.LEFT, bold);
         if (!wide && m.demo) text(c, "Demo", W - 16, 38, 22, accent, Paint.Align.RIGHT, bold);
         float w = wide ? 92 : W / TABS, h = wide ? (H - 58) / TABS : 92;
+        if (skin == Style.ICE || skin == Style.GLASS) block(c, wide ? 6 : 4, wide ? 54 : H - 95, wide ? 88 : W - 8, wide ? H - 60 : 91, card, card);
         for (int i = 0; i < TABS; i++) {
             float x = wide ? 4 : i * w, y = wide ? 54 + i * h : H - 94;
             boolean on = i == m.page || i == Model.MENU && m.page >= Model.ENGINE;
-            if (on || pressed == NAV + i) {
+            boolean lit = on || pressed == NAV + i;
+            if (skin == Style.BUBBLE) gloss.bubble(c, x + w / 2, y + h / 2 - 11, 28, lit ? accent : 0xFF8A7A92);
+            else if (skin == Style.JELLY) block(c, x + 5, y + 3, w - 10, h - 7, lit ? accent : card, card);
+            else if (skin != Style.FLAT && lit) block(c, x + 6, y + 5, w - 12, h - 10, accent, accent);
+            else if (lit) {
                 p.setColor(on ? accent : unlit);
                 r.set(x + 4, y + 3, x + w - 4, y + h - 3);
                 c.drawRoundRect(r, style.corner, style.corner, p);
             }
-            int color = on ? onAccent : text;
+            int color = on && skin != Style.BUBBLE ? onAccent : text;
             int icon = new int[]{Icons.DIAL, Icons.RADIO, Icons.NOTE, Icons.ROUTE, Icons.MENU}[i];
             icons.draw(c, icon, x + w / 2, y + h / 2 - 11, 32, color);
-            text(c, NAMES[i], x + w / 2, y + h / 2 + 27, 18, color, Paint.Align.CENTER, bold);
+            text(c, NAMES[i], x + w / 2, y + h / 2 + (skin == Style.BUBBLE ? 33 : 27), 18, color, Paint.Align.CENTER, bold);
             if (i == Model.MENU && m.updateReady) {
                 spot(c, x + w - 20, y + 18, 10, on ? onAccent : back);
                 spot(c, x + w - 20, y + 18, 8, on ? text : RED);
@@ -255,52 +293,169 @@ final class DashView extends View {
 
     private void drive(Canvas c) {
         boolean revs = m.hasRevs();
+        if (skin == Style.BUBBLE) {
+            bubbles(c, revs);
+            return;
+        }
+        if (skin == Style.ARCADE) {
+            arcade(c, revs);
+            return;
+        }
         dial(c, wide ? 336 : W / 2, wide ? 240 : 272, wide ? 200 : style.kind == Style.NEEDLE ? 190 : 198, revs);
         String u = m.mph ? "miles" : "km";
         if (wide) {
             float x = 578, w = x1 - x, h = (y1 - y0 - 24) / 3;
-            if (revs) {
-                engineReading(c, true, x, y0, w, h);
-                engineReading(c, false, x, y0 + h + 12, w, h);
-            } else {
-                reading(c, "This drive", tenth(m.speed((float) m.trip.km)), u, 0, x, y0, w, h);
-                time(c, "Time moving", m.trip.movingSec, x, y0 + h + 12, w, h);
-            }
+            tint(0);
+            if (revs) engineReading(c, true, x, y0, w, h);
+            else reading(c, "This drive", tenth(m.speed((float) m.trip.km)), u, 0, x, y0, w, h);
+            tint(1);
+            if (revs) engineReading(c, false, x, y0 + h + 12, w, h);
+            else time(c, "Time moving", m.trip.movingSec, x, y0 + h + 12, w, h);
+            tint(2);
             playing(c, x, y0 + 2 * h + 24, w, h);
+            tint = 0;
             return;
         }
         float w = (x1 - x0 - 12) / 2, h = 104, y = 484;
-        if (revs) {
-            engineReading(c, true, x0, y, w, h);
-            engineReading(c, false, x0 + w + 12, y, w, h);
-        } else {
-            reading(c, "This drive", tenth(m.speed((float) m.trip.km)), u, 0, x0, y, w, h);
-            time(c, "Time moving", m.trip.movingSec, x0 + w + 12, y, w, h);
-        }
+        tint(0);
+        if (revs) engineReading(c, true, x0, y, w, h);
+        else reading(c, "This drive", tenth(m.speed((float) m.trip.km)), u, 0, x0, y, w, h);
+        tint(1);
+        if (revs) engineReading(c, false, x0 + w + 12, y, w, h);
+        else time(c, "Time moving", m.trip.movingSec, x0 + w + 12, y, w, h);
+        tint(2);
         playing(c, x0, y + h + 12, x1 - x0, y1 - y - h - 12);
+        tint = 0;
     }
 
-    /** A round dial like the ones in the car, with the speed in the middle. It shows revs when the car sends them, or speed. */
+    /** Jelly has a colour for each card on the Drive screen. */
+    private void tint(int i) { tint = skin != Style.JELLY ? 0 : new int[]{0xFFFF9430, 0xFFFFD42E, 0xFFA5E02E}[i]; }
+
+    /** The number in the middle: revs when the car sends them, to the nearest 50 so that it can be read, or speed. */
+    private String big(boolean revs) {
+        return revs ? Integer.toString(Math.round(m.rpm / 50) * 50) : Float.isNaN(m.kmh) ? "--" : whole(m.speed(m.kmh));
+    }
+
+    private String small() { return whole(m.speed(m.kmh)) + (m.mph ? " mph" : " km/h"); }
+
+    private String note(boolean known) {
+        return m.demo && wide ? "Demo" : m.speeding() ? "Over " + m.alertAt : !known ? "Finding GPS" : m.recording ? "Saving drive" : "";
+    }
+
+    /** A round dial like the ones in the car. It shows revs when the car sends them, with speed underneath, or speed alone. */
     private void dial(Canvas c, float cx, float cy, float rad, boolean revs) {
         float top = revs ? m.redline + 1000 : m.mph ? 100 : 160;
         float at = revs ? m.rpm : m.speed(m.kmh);
         boolean hot = revs ? m.rpm >= m.redline : m.speeding(), known = !Float.isNaN(m.kmh);
         boolean needle = style.kind == Style.NEEDLE;
+        gloss.face(c, skin, cx, cy, rad, hot);
         scale(c, cx, cy, rad, at / top, top, revs ? 1000 : 20, revs ? m.redline : Float.MAX_VALUE, hot);
         // A dial with a needle has the number on a solid middle, so the needle never crosses it.
-        int over = needle ? hubInk() : text, main = !known ? needle ? over : soft : m.speeding() ? needle && dark(over) ? DEEP_RED : RED : over;
-        fit(c, known ? whole(m.speed(m.kmh)) : "--", cx, cy + (needle ? 32 : 40), needle ? 112 : 138, 50, needle ? 164 : 218, main,
-                Paint.Align.CENTER, bold);
-        text(c, m.mph ? "mph" : "km/h", cx, cy + (needle ? 62 : 74), needle ? 23 : 26, needle ? over : soft, Paint.Align.CENTER, plain);
-        float y = cy + rad * (needle ? 0.68f : 0.72f);
-        int on = needle ? marks() : text, warm = needle && dark(on) ? DEEP_RED : RED;
-        String note = m.demo && wide ? "Demo" : m.speeding() ? "Over " + m.alertAt : !known ? "Finding GPS" : m.recording ? "Saving drive" : "";
+        int over = needle ? hubInk() : text, main = hot ? needle && dark(over) ? DEEP_RED : skin == Style.BUBBLE ? text : alarm : known || revs ? over : needle ? over : soft;
+        fit(c, big(revs), cx, cy + (needle ? revs ? 22 : 32 : revs ? 34 : 40), needle ? 112 : 138, 50, needle ? 170 : rad * 1.08f, main, Paint.Align.CENTER, bold);
+        text(c, revs ? "rpm" : m.mph ? "mph" : "km/h", cx, cy + (needle ? revs ? 52 : 62 : revs ? 66 : 74), needle ? 23 : 26, needle ? over : soft,
+                Paint.Align.CENTER, plain);
+        float y = cy + rad * (needle ? 0.7f : 0.72f);
+        int on = needle ? marks() : text, warm = needle && dark(on) ? DEEP_RED : alarm;
         if (revs) {
-            text(c, Math.round(m.rpm / 10) * 10 + " rpm", cx, y, needle ? 28 : 32, hot ? warm : on, Paint.Align.CENTER, bold);
-            y += needle ? 28 : 34;
+            text(c, small(), cx, y, needle ? 34 : 42, m.speeding() ? warm : on, Paint.Align.CENTER, bold);
+            y += needle ? 28 : 32;
         }
-        text(c, note, cx, y, needle ? 21 : 24, m.speeding() ? warm : on, Paint.Align.CENTER, bold);
+        text(c, note(known), cx, y, needle ? 21 : 24, m.speeding() ? warm : on, Paint.Align.CENTER, bold);
     }
+
+    /** One big bubble for the dial, and small ones beside or under it. */
+    private void bubbles(Canvas c, boolean revs) {
+        boolean say = m.advice.length() > 0;
+        dial(c, wide ? 312 : W / 2, wide ? 240 : 264, wide ? 184 : 182, revs);
+        if (wide) {
+            ball(c, 0, revs, 604, 98, 86);
+            ball(c, 1, revs, 712, say ? 214 : 232, 76);
+            if (say) advice(c, 520, 316, x1 - 520, y1 - 316);
+            else ball(c, 2, revs, 600, 372, 94);
+        } else if (say) {
+            ball(c, 0, revs, 150, 530, 66);
+            ball(c, 1, revs, 330, 530, 66);
+            advice(c, x0, 608, x1 - x0, y1 - 608);
+        } else {
+            ball(c, 0, revs, 92, 540, 78);
+            ball(c, 1, revs, 240, 610, 78);
+            ball(c, 2, revs, 388, 540, 78);
+        }
+    }
+
+    private void ball(Canvas c, int which, boolean revs, float x, float y, float rad) {
+        Health a = m.health;
+        int level = !revs || which == 2 ? 0 : which == 0 ? a.tempLevel : a.batteryLevel;
+        int color = level == 2 ? 0xFFD81E10 : level == 1 ? AMBER : new int[]{0xFFE8268A, 0xFFFFC61E, 0xFF52C41E}[which];
+        int main = level == 2 || level == 0 && which == 0 ? 0xFFFFFFFF : 0xFF1C0A00;
+        gloss.bubble(c, x, y, rad, color);
+        if (which == 2) {
+            boolean on = m.playing || m.radioOn;
+            icons.draw(c, !on ? Icons.PLAY : m.playing ? Icons.PAUSE : Icons.STOP, x, y - rad * 0.22f, rad * 0.62f, main);
+            fit(c, m.playing ? m.song : m.station, x, y + rad * 0.36f, 25, 17, rad * 1.72f, main, Paint.Align.CENTER, bold);
+            hit(m.playing ? PLAY : RADIO_PLAY, x - rad, y - rad, 2 * rad, 2 * rad);
+            return;
+        }
+        String value, name;
+        if (revs) {
+            value = which == 0 ? a.temp : a.battery;
+            name = which == 0 ? "Engine" : "Battery";
+        } else if (which == 0) {
+            value = tenth(m.speed((float) m.trip.km));
+            name = m.mph ? "miles" : "km";
+        } else {
+            long min = (long) (m.trip.movingSec / 60);
+            value = min < 60 ? Long.toString(min) : min / 60 + ":" + (min % 60 < 10 ? "0" : "") + min % 60;
+            name = min < 60 ? "min" : "hours";
+        }
+        fit(c, value, x, y + rad * 0.14f, revs ? 36 : 52, 18, rad * 1.72f, main, Paint.Align.CENTER, bold);
+        text(c, name, x, y + rad * 0.5f, 22, main, Paint.Align.CENTER, plain);
+    }
+
+    /** Bars that climb across the screen, and the car driving along the bottom. */
+    private void arcade(Canvas c, boolean revs) {
+        float top = revs ? m.redline + 1000 : m.mph ? 100 : 160, at = revs ? m.rpm : m.speed(m.kmh), part = at > 0 ? Math.min(1, at / top) : 0;
+        boolean hot = revs ? m.rpm >= m.redline : m.speeding(), known = !Float.isNaN(m.kmh);
+        float w = x1 - x0, base = wide ? 126 : 176, size = wide ? 142 : 172;
+        String n = big(revs);
+        text(c, n, x0 + 6, base + 6, size, 0xFFE4002B, Paint.Align.LEFT, bold);
+        text(c, n, x0, base, size, hot ? 0xFFFFE100 : text, Paint.Align.LEFT, bold);
+        p.setTypeface(bold);
+        p.setTextSize(size);
+        text(c, revs ? "RPM" : m.mph ? "MPH" : "KM/H", x0 + p.measureText(n) + 16, base, 34, 0xFFFFE100, Paint.Align.LEFT, bold);
+        float side = wide ? 62 : 240;
+        if (revs) text(c, small().toUpperCase(Locale.UK), wide ? x1 : x0, side, 48, m.speeding() ? alarm : 0xFF5BEA4A, wide ? Paint.Align.RIGHT : Paint.Align.LEFT, bold);
+        text(c, note(known), x1, wide ? 98 : side, 24, m.speeding() ? alarm : 0xFFFFA800, Paint.Align.RIGHT, bold);
+        float foot = wide ? 256 : 384, tall = wide ? 112 : 120;
+        int bars = wide ? 28 : 20;
+        for (int i = 0; i < bars; i++) {
+            float a = i / (float) bars, x = x0 + a * w, h = tall * (0.35f + 0.65f * a);
+            boolean red = revs && a * top >= m.redline;
+            int color = part > a ? red || hot ? RED : a < 0.35f ? 0xFF3EDC3E : 0xFFFFE100 : red ? 0xFF7A1010 : 0xFF3A3444;
+            p.setColor(color);
+            c.drawRect(x, foot - h, x + w / bars - 5, foot, p);
+        }
+        float step = revs ? 1000 : 20;
+        for (float v = 0; v < top - step / 4; v += step)
+            text(c, Integer.toString(Math.round(revs ? v / 1000 : v)), x0 + v / top * w, foot + 26, 24, revs && v >= m.redline ? RED : text, Paint.Align.LEFT, bold);
+        float y = foot + 38, h = wide ? 86 : 92, third = (w - 16) / 3, half = (w - 8) / 2, tile = wide ? third : half;
+        if (revs) {
+            engineReading(c, true, x0, y, tile, h);
+            engineReading(c, false, x0 + tile + 8, y, tile, h);
+        } else {
+            reading(c, "This drive", tenth(m.speed((float) m.trip.km)), m.mph ? "miles" : "km", 0, x0, y, tile, h);
+            time(c, "Time moving", m.trip.movingSec, x0 + tile + 8, y, tile, h);
+        }
+        if (wide) playing(c, x0 + 2 * tile + 16, y, tile, h);
+        else playing(c, x0, y + h + 10, w, 90);
+        float road = wide ? 396 : 630, left = wide ? 100 : 0;
+        // Speed moves the road, and revs or speed move the car.
+        if (m.kmh > 1) moved = (moved + m.kmh * 0.5f) % 72000;
+        gloss.road(c, left, road, W - left, (wide ? H : H - 98) - road, part, moved);
+    }
+
+    private float moved;
 
     private static boolean dark(int color) { return (color >> 8 & 255) < 110; }
 
@@ -314,7 +469,7 @@ final class DashView extends View {
     private void scale(Canvas c, float cx, float cy, float rad, float part, float top, float step, float red, boolean hot) {
         part = part > 0 ? Math.min(1, part) : 0;
         boolean needle = style.kind == Style.NEEDLE;
-        int mark = needle ? marks() : text, redMark = needle && dark(mark) ? DEEP_RED : RED;
+        int mark = needle ? marks() : text, redMark = needle && dark(mark) ? DEEP_RED : alarm;
         float outer = rad - 22;
         switch (style.kind) {
             case Style.NEEDLE:
@@ -329,7 +484,7 @@ final class DashView extends View {
                     boolean hotPart = a * top >= red, lit = part > a;
                     // The blocks grow towards the top end.
                     float thick = 20 + 18 * a;
-                    ring(c, cx, cy, rad + 15 - thick / 2, a, a + 0.026f, thick, lit ? hot || hotPart ? RED : accent : hotPart ? DEEP_RED : unlit);
+                    ring(c, cx, cy, rad + 15 - thick / 2, a, a + 0.026f, thick, lit ? hot || hotPart ? alarm : accent : hotPart ? zone : unlit);
                 }
                 break;
             case Style.DOTS:
@@ -343,6 +498,15 @@ final class DashView extends View {
                 }
                 break;
             default:
+                if (skin != Style.FLAT) {
+                    // Rounded ends, and a little thinner to leave the face showing.
+                    cap = Paint.Cap.ROUND;
+                    ring(c, cx, cy, rad - 4, 0, 1, 20, unlit);
+                    if (red < top) ring(c, cx, cy, rad - 4, red / top, 1, 20, zone);
+                    if (part > 0) ring(c, cx, cy, rad - 4, 0, part, 20, hot ? skin == Style.BUBBLE ? 0xFFFFE94A : alarm : skin == Style.BUBBLE ? 0xFFFFFFFF : accent);
+                    cap = Paint.Cap.BUTT;
+                    break;
+                }
                 ring(c, cx, cy, rad, 0, 1, 30, unlit);
                 if (red < top) ring(c, cx, cy, rad, red / top, 1, 30, DEEP_RED);
                 if (part > 0) ring(c, cx, cy, rad, 0, part, 30, hot ? RED : accent);
@@ -374,10 +538,12 @@ final class DashView extends View {
         spot(c, cx, cy, 96, m.night ? 0xFF000000 : style.hub);
     }
 
+    private Paint.Cap cap = Paint.Cap.BUTT;
+
     private void ring(Canvas c, float cx, float cy, float rad, float from, float to, float thick, int color) {
         r.set(cx - rad, cy - rad, cx + rad, cy + rad);
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeCap(Paint.Cap.BUTT);
+        p.setStrokeCap(cap);
         p.setStrokeWidth(thick);
         p.setColor(color);
         c.drawArc(r, 140 + 260 * from, 260 * (to - from), false, p);
@@ -404,7 +570,8 @@ final class DashView extends View {
         int fill = m.adviceLevel == 2 ? DEEP_RED : AMBER, main = m.adviceLevel == 2 ? 0xFFFFFFFF : ON_AMBER;
         block(c, x, y, w, h, fill, fill);
         icons.draw(c, Icons.WARN, x + 30, y + 30, 32, main);
-        if (wide) wrap(c, m.advice, x + 16, y + 68, 21, 23, w - 28, main, bold);
+        if (w < 230 && h > 100) wrap(c, m.advice, x + 16, y + 68, 21, 23, w - 28, main, bold);
+        else if (w < 230) wrap(c, m.advice, x + 54, y + 28, 20, 22, w - 62, main, bold);
         else wrap(c, m.advice, x + 60, y + 38, 24, 29, w - 76, main, bold);
         hit(ENGINE, x, y, w, h);
     }
@@ -437,12 +604,13 @@ final class DashView extends View {
         int id = music ? PLAY : RADIO_PLAY;
         boolean on = music || m.radioOn;
         card(c, x, y, w, h);
-        float size = Math.min(64, h - 28), bx = x + w - size / 2 - 14, by = wide ? y + h - size / 2 - 12 : y + h / 2;
-        float room = wide ? w - 32 : w - size - 46;
+        boolean tall = wide && h > 100;
+        float size = Math.min(64, h - 28), bx = x + w - size / 2 - 14, by = tall ? y + h - size / 2 - 12 : y + h / 2;
+        float room = tall ? w - 32 : w - size - 40;
         left(c, music ? "Music" : "Radio", x + 16, y + 34, 20, room, inkSoft, plain);
         left(c, music ? m.song : m.station, x + 16, y + 62, 24, room, ink, bold);
-        if (on || m.radioState.length() > 0)
-            left(c, music ? m.artist : m.radioState, x + 16, wide ? y + h - 20 : y + 88, 18, w - size - 46, inkSoft, plain);
+        if (h > 100 && (on || m.radioState.length() > 0))
+            left(c, music ? m.artist : m.radioState, x + 16, tall ? y + h - 20 : y + 88, 18, w - size - 46, inkSoft, plain);
         p.setColor(accent);
         c.drawCircle(bx, by, size / 2, p);
         icons.draw(c, !on ? Icons.PLAY : music ? Icons.PAUSE : Icons.STOP, bx, by, size * 0.5f, onAccent);
@@ -457,7 +625,7 @@ final class DashView extends View {
         float rad = h / 2 - 16, bx = x1 - rad - 16, by = y0 + h / 2;
         left(c, m.station, x0 + 20, by, 42, w - 2 * rad - 60, onAccent, bold);
         left(c, m.radioState.length() > 0 ? m.radioState : "Tap a station", x0 + 20, by + 32, 22, w - 2 * rad - 60, onAccent, plain);
-        if (style.kind == Style.BLOCKS) {
+        if (style.kind == Style.BLOCKS && skin == Style.FLAT) {
             p.setColor(onAccent);
             for (int i = 0; i * 12 < w - 12; i++) c.drawRect(x0 + i * 12, y0 + (i % 2) * 8, x0 + i * 12 + 12, y0 + (i % 2) * 8 + 8, p);
         }
@@ -629,7 +797,7 @@ final class DashView extends View {
         if (wide && w < 250) {
             icons.draw(c, icon, x + 34, y + 36, 36, main);
             left(c, name, x + 16, y + h - 46, 20, w - 28, second, plain);
-            left(c, value, x + 16, y + h - 18, 26, w - 28, main, bold);
+            fit(c, value, x + 16, y + h - 18, 26, 15, w - 28, main, Paint.Align.LEFT, bold);
         } else {
             icons.draw(c, icon, x + 38, y + h / 2, 40, main);
             left(c, name, x + 74, y + h / 2 - 8, 20, w - 86, second, plain);
@@ -640,10 +808,11 @@ final class DashView extends View {
 
     /** Every style, each shown in its own colours. Tapping one puts it on. */
     private void styles(Canvas c) {
-        int n = Style.ALL.length, cols = wide ? 3 : 2, rows = (n + cols - 1) / cols;
+        int n = Style.ALL.length, cols = wide ? 4 : 3, rows = (n + cols - 1) / cols;
         float w = (x1 - x0 - 12 * (cols - 1)) / cols, h = (y1 - y0 - 12 * (rows - 1)) / rows;
-        for (int i = 0; i < n; i++) {
-            float x = x0 + i % cols * (w + 12), y = y0 + i / cols * (h + 12);
+        for (int at = 0; at < n; at++) {
+            int i = (at + 6) % n;  // the newest ones first
+            float x = x0 + at % cols * (w + 12), y = y0 + at / cols * (h + 12);
             boolean on = i == m.style;
             wear(m.style);
             int frame = on ? accent : Style.mix(back, text, 0.5f);
@@ -655,14 +824,15 @@ final class DashView extends View {
             r.set(x + edge, y + edge, x + w - edge, y + h - edge);
             p.setColor(back);
             c.drawRoundRect(r, 14, 14, p);
-            float k = Math.min(w - 40, h - 60) / 440;
+            float k = Math.min(w - 26, h - 46) / 440;
             c.save();
-            c.translate(x + w / 2, y + 16 + 215 * k);
+            c.translate(x + w / 2, y + 13 + 215 * k);
             c.scale(k, k);
+            gloss.face(c, skin, 0, 0, 200, false);
             scale(c, 0, 0, 200, 0.42f, 100, 20, Float.MAX_VALUE, false);
             fit(c, "42", 0, 40, 112, 50, 164, style.kind == Style.NEEDLE ? hubInk() : text, Paint.Align.CENTER, bold);
             c.restore();
-            text(c, style.name, x + w / 2, y + h - 18, 26, text, Paint.Align.CENTER, bold);
+            fit(c, style.name, x + w / 2, y + h - 14, 23, 14, w - 20, text, Paint.Align.CENTER, bold);
             hit(LOOK + i, x, y, w, h);
         }
         wear(m.style);
