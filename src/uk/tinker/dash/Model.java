@@ -5,9 +5,14 @@ import java.util.List;
 
 /** Everything one screen refresh needs. Plain Java. NaN means "not known". */
 final class Model {
-    static final int RADIO = 0, MUSIC = 1, DRIVE = 2, GFORCE = 3, TRIP = 4, CODES = 5, MENU = 6;
+    static final int DRIVE = 0, RADIO = 1, MUSIC = 2, GFORCE = 3, TRIP = 4, CODES = 5, MENU = 6;
     int page;
-    boolean demo, mph = true, night;
+    boolean demo, mph = true;
+    /** 0 amber, 1 white, 2 night. */
+    int look;
+    /** Revs at which to change up, or 0 for no shift light. */
+    int shiftAt;
+    boolean shifting, flash;
     float kmh = Float.NaN, rpm = Float.NaN, coolant = Float.NaN, volts = Float.NaN, load = Float.NaN,
             fuel = Float.NaN, intake = Float.NaN, heading = Float.NaN, altitude = Float.NaN, gpsAccuracy = Float.NaN;
     String source = "", link = "", clock = "";
@@ -33,6 +38,9 @@ final class Model {
     float speed(float k) { return mph ? k * 0.621371f : k; }
 
     boolean speeding() { return alertAt > 0 && speed(kmh) > alertAt; }
+
+    /** Whether the car is telling us its revs. */
+    boolean hasRevs() { return !Float.isNaN(rpm); }
 
     boolean engineOn() { return rpm > 400; }
 

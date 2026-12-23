@@ -42,6 +42,7 @@ import java.util.Locale;
 public final class MainActivity extends Activity implements DashView.Actions, SensorEventListener, LocationListener, Runnable {
     private static final int FRAME_MS = 100;
     private static final int[] REDLINES = {4500, 5000, 5500, 6000, 6500, 7000, 7500, 8000};
+    private static final int[] SHIFTS = {0, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500};
     private static final int[] ALERTS_MPH = {0, 20, 30, 40, 50, 60, 70};
     private static final int[] ALERTS_KMH = {0, 30, 50, 60, 80, 90, 100, 110, 120, 130};
 
@@ -86,9 +87,10 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
                 | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
-        m.demo = prefs.getBoolean("demo", true);
+        m.demo = prefs.getBoolean("demoOn", false);
         m.mph = prefs.getBoolean("mph", true);
-        m.night = prefs.getBoolean("night", false);
+        m.look = prefs.getInt("look", 0);
+        m.shiftAt = prefs.getInt("shift", 5000);
         m.redline = prefs.getInt("redline", 5500);
         m.alertAt = prefs.getInt("alert", 0);
         portrait = prefs.getBoolean("portrait", false);
@@ -169,11 +171,11 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        go(Model.RADIO);
+        go(Model.DRIVE);
     }
 
     @Override public void onBackPressed() {
-        if (m.page != Model.RADIO) go(Model.RADIO);
+        if (m.page != Model.DRIVE) go(Model.DRIVE);
         else if (!isHome()) super.onBackPressed();
     }
 
@@ -225,7 +227,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
 
     private void light() {
         WindowManager.LayoutParams p = getWindow().getAttributes();
-        p.screenBrightness = m.night ? 0.06f : 1f;
+        p.screenBrightness = m.look == 2 ? 0.06f : 1f;
         getWindow().setAttributes(p);
     }
 
@@ -242,6 +244,10 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
         last = now;
         if (m.demo) demo.fill(m, (now - demoStart) / 1000.0);
         else live(now);
+        // Stays on until the revs have clearly dropped, so it doesn't flicker at the edge.
+        m.shifting = m.shiftAt > 0 && m.rpm >= (m.shifting ? m.shiftAt - 200 : m.shiftAt);
+        // Two and a half flashes a second. Faster than three can set off seizures.
+        m.flash = m.shifting && now / 200 % 2 == 0;
         m.trip = m.demo ? demoTrip : trip;
         m.trip.tick(m.kmh, sec);
         if (now - savedAt > 30000) {
@@ -389,8 +395,8 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
                 e.putInt("alert", m.alertAt).apply();
                 break;
             case DashView.NIGHT:
-                m.night = !m.night;
-                e.putBoolean("night", m.night).apply();
+                m.look = (m.look + 1) % 3;
+                e.putInt("look", m.look).apply();
                 light();
                 break;
             case DashView.MOUNT:
@@ -406,6 +412,10 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
             case DashView.RADIO_PLAY: radio.toggle(); break;
             case DashView.FIND: findStation(); break;
             case DashView.FM: openFm(); break;
+            case DashView.SHIFT:
+                m.shiftAt = after(SHIFTS, m.shiftAt);
+                e.putInt("shift", m.shiftAt).apply();
+                break;
             default:
         }
     }
@@ -523,7 +533,7 @@ public final class MainActivity extends Activity implements DashView.Actions, Se
 
     private void setDemo(boolean on) {
         m.demo = on;
-        prefs.edit().putBoolean("demo", on).apply();
+        prefs.edit().putBoolean("demoOn", on).apply();
         demo = new Demo();
         demoTrip = new Trip();
         demoStart = Car.now();

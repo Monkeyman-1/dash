@@ -45,7 +45,7 @@ final class Net {
             h.setConnectTimeout(15000);
             h.setReadTimeout(30000);
             h.setUseCaches(false);
-            h.setRequestProperty("User-Agent", "dash/0.7");
+            h.setRequestProperty("User-Agent", "dash");
             int code = h.getResponseCode();
             if (code < 300 || code > 399) return h;
             String to = h.getHeaderField("Location");

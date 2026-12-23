@@ -3,31 +3,28 @@ package uk.tinker.dash;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.view.MotionEvent;
 import android.view.View;
 
-/** Draws every screen, styled on the glowing displays of 1980s digital dashboards. */
+/** Draws every screen. Black, white and one strong colour, because this old screen washes out subtle shades at an angle. */
 final class DashView extends View {
     interface Actions { void tap(int id); }
 
     static final int NAV = 0, PAGES = 7, TRIP_RESET = 20, G_ZERO = 21, CODES_READ = 22, CODES_CLEAR = 23, PREV = 30, PLAY = 31, NEXT = 32, SHUFFLE = 33, SONGS = 34,
-            PLUG = 40, DEMO = 41, UNITS = 42, REDLINE = 43, ALERT = 44, NIGHT = 45, MOUNT = 46, APPS = 47, UPDATE = 48, WIFI = 49, PHONE = 50, HOME = 51, PRESET = 60, RADIO_PLAY = 70, FIND = 71, FM = 72;
+            PLUG = 40, DEMO = 41, UNITS = 42, REDLINE = 43, ALERT = 44, NIGHT = 45, MOUNT = 46, APPS = 47, UPDATE = 48, WIFI = 49, PHONE = 50, HOME = 51, PRESET = 60, RADIO_PLAY = 70, FIND = 71, FM = 72, SHIFT = 52;
 
-    private static final int BG = 0xFF050908, PANEL = 0xFF0C1615, GHOST = 0xFF0D1F1D, GLOW = 0xFF86F5DC,
-            TEXT = 0xFFE6F4F0, DIM = 0xFF83A8A1, AMBER = 0xFFFFB21A, RED = 0xFFFF5145;
-    private static final String[] TABS = {"RADIO", "MUSIC", "DRIVE", "G", "TRIP", "CODES", "MENU"};
-    // Which of the seven bars are lit for each digit, from the top bar clockwise, middle last.
-    private static final int[] DIGITS = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+    private static final int BG = 0xFF000000, PANEL = 0xFF1C1C1C, KEY = 0xFF2C2C2C, KEY_DOWN = 0xFF555555, UNLIT = 0xFF303030,
+            TEXT = 0xFFFFFFFF, DIM = 0xFFC4C4C4, AMBER = 0xFFFFA800, RED = 0xFFFF2E1F, DARK_RED = 0xFF5A0E08;
+    /** The strong colour: amber, or white. */
+    private int glow = AMBER;
+    private static final String[] TABS = {"DRIVE", "RADIO", "MUSIC", "G", "TRIP", "CODES", "MENU"};
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private final Typeface bold = Typeface.create("sans-serif-condensed", Typeface.BOLD);
     private final Typeface plain = Typeface.create("sans-serif-condensed", Typeface.NORMAL);
-    private final Path[] bars = new Path[7];
-    private float barsW, barsH;
     private final RectF[] hitBox = new RectF[24];
     private final int[] hitId = new int[24];
     private int hits;
@@ -40,7 +37,6 @@ final class DashView extends View {
         super(c);
         actions = a;
         for (int i = 0; i < hitBox.length; i++) hitBox[i] = new RectF();
-        for (int i = 0; i < 7; i++) bars[i] = new Path();
     }
 
     void show(Model model) {
@@ -54,8 +50,10 @@ final class DashView extends View {
         W = getWidth() / unit;
         H = getHeight() / unit;
         hits = 0;
+        boolean lit = m.flash && m.page == Model.DRIVE;
         c.save();
         c.scale(unit, unit);
+        glow = m.look == 1 ? TEXT : AMBER;
         c.drawColor(BG);
         switch (m.page) {
             case Model.RADIO: radio(c, wide); break;
@@ -66,7 +64,8 @@ final class DashView extends View {
             case Model.CODES: codes(c, wide); break;
             default: menu(c, wide);
         }
-        status(c);
+        if (lit) shiftUp(c);
+        else status(c);
         nav(c);
         c.restore();
     }
@@ -109,10 +108,10 @@ final class DashView extends View {
         hitBox[hits++].set(x, y, x + w, y + h);
     }
 
-    private static int levelColor(int level) { return level == 2 ? RED : level == 1 ? AMBER : TEXT; }
+    private static int levelColor(int level) { return level == 1 ? AMBER : TEXT; }
 
     private void tile(Canvas c, String label, String value, String suffix, int level, float x, float y, float w, float h) {
-        box(c, x, y, w, h, level == 2 ? 0xFF3A0F0C : PANEL);
+        box(c, x, y, w, h, level == 2 ? DARK_RED : PANEL);
         text(c, label, x + 12, y + 24, 17, level > 0 ? levelColor(level) : DIM, Paint.Align.LEFT, plain);
         float size = Math.min(44, h * 0.48f);
         p.setTypeface(plain);
@@ -131,7 +130,7 @@ final class DashView extends View {
 
     private void button(Canvas c, int id, String label, float x, float y, float w, float h, boolean strong) {
         boolean down = pressed == id;
-        box(c, x, y, w, h, strong ? (down ? 0xFFBFFFF0 : GLOW) : down ? 0xFF24413D : 0xFF152927);
+        box(c, x, y, w, h, strong ? (down ? TEXT : glow) : down ? KEY_DOWN : KEY);
         fit(c, label, x + w / 2, y + h / 2 + 8, 23, 14, w - 16, strong ? BG : TEXT, Paint.Align.CENTER, bold);
         hit(id, x, y, w, h);
     }
@@ -139,79 +138,27 @@ final class DashView extends View {
     private void status(Canvas c) {
         text(c, m.clock, 16, 28, 23, TEXT, Paint.Align.LEFT, bold);
         if (m.page == Model.RADIO || m.page == Model.MUSIC) return;
+        if (!m.demo && m.link.equals("NOT SET")) return;
         String s = m.demo ? "DEMO, NOT REAL READINGS" : "PLUG: " + m.link;
-        text(c, s, W - 16, 27, 18, m.demo ? AMBER : m.link.equals("OBD2") ? GLOW : DIM, Paint.Align.RIGHT, plain);
+        text(c, s, W - 16, 27, 18, m.demo ? AMBER : m.link.equals("OBD2") ? glow : DIM, Paint.Align.RIGHT, plain);
     }
 
     private void nav(Canvas c) {
         float w = W / TABS.length, y = H - 60;
-        p.setColor(0xFF091211);
+        p.setColor(PANEL);
         c.drawRect(0, y, W, H, p);
         for (int i = 0; i < TABS.length; i++) {
             boolean on = i == m.page;
             if (on) {
-                p.setColor(GLOW);
+                p.setColor(glow);
                 c.drawRect(i * w + 6, y, (i + 1) * w - 6, y + 4, p);
             }
-            fit(c, TABS[i], (i + 0.5f) * w, y + 39, 21, 13, w - 8, on ? GLOW : DIM, Paint.Align.CENTER, bold);
+            fit(c, TABS[i], (i + 0.5f) * w, y + 39, 21, 13, w - 8, on ? glow : DIM, Paint.Align.CENTER, bold);
             if (i == Model.MENU && m.updateReady) {
                 p.setColor(AMBER);
                 c.drawCircle((i + 1) * w - 12, y + 14, 6, p);
             }
             hit(NAV + i, i * w, y - 4, w, 64);
-        }
-    }
-
-    private void makeBars(float w, float h) {
-        if (w == barsW && h == barsH) return;
-        barsW = w;
-        barsH = h;
-        float t = w * 0.17f, g = t * 0.12f, e = t / 2, mid = h / 2;
-        across(bars[0], e, w - e, e, e, g);
-        down(bars[1], w - e, e, mid, e, g);
-        down(bars[2], w - e, mid, h - e, e, g);
-        across(bars[3], e, w - e, h - e, e, g);
-        down(bars[4], e, mid, h - e, e, g);
-        down(bars[5], e, e, mid, e, g);
-        across(bars[6], e, w - e, mid, e, g);
-    }
-
-    private static void across(Path q, float a, float b, float y, float e, float g) {
-        q.reset();
-        q.moveTo(a + g, y);
-        q.lineTo(a + e + g, y - e);
-        q.lineTo(b - e - g, y - e);
-        q.lineTo(b - g, y);
-        q.lineTo(b - e - g, y + e);
-        q.lineTo(a + e + g, y + e);
-        q.close();
-    }
-
-    private static void down(Path q, float x, float a, float b, float e, float g) {
-        q.reset();
-        q.moveTo(x, a + g);
-        q.lineTo(x + e, a + e + g);
-        q.lineTo(x + e, b - e - g);
-        q.lineTo(x, b - g);
-        q.lineTo(x - e, b - e - g);
-        q.lineTo(x - e, a + e + g);
-        q.close();
-    }
-
-    /** Three big digits. Unlit bars stay faintly visible, as on a real display. */
-    private void digits(Canvas c, int value, float x, float y, float w, float h, int color) {
-        float gap = w * 0.09f, dw = (w - gap * 2) / 3;
-        makeBars(dw, h);
-        for (int i = 0; i < 3; i++) {
-            int place = i == 0 ? 100 : i == 1 ? 10 : 1;
-            int lit = value < 0 ? 0x40 : value < place && i < 2 ? 0 : DIGITS[value / place % 10];
-            c.save();
-            c.translate(x + i * (dw + gap), y);
-            for (int b = 0; b < 7; b++) {
-                p.setColor((lit >> b & 1) != 0 ? color : GHOST);
-                c.drawPath(bars[b], p);
-            }
-            c.restore();
         }
     }
 
@@ -235,52 +182,94 @@ final class DashView extends View {
 
     // Screens
 
+    /** The whole screen lights up, to be seen without looking at it. */
+    private void shiftUp(Canvas c) {
+        c.drawColor(glow);
+        text(c, "CHANGE UP", W / 2, H / 2 + 20, W > H ? 150 : 88, BG, Paint.Align.CENTER, bold);
+    }
+
     private void drive(Canvas c, boolean wide) {
-        revs(c, 16, 46, W - 32, wide ? 50 : 62);
-        float top = wide ? 142 : 172;
-        float dx = 24, dw = wide ? W * 0.5f - 36 : W - 48, dh = wide ? H - 60 - top - 52 : 210;
-        int v = Float.isNaN(m.kmh) ? -1 : Math.min(999, Math.round(m.speed(m.kmh)));
-        digits(c, v, dx, top, dw, dh, m.speeding() ? AMBER : GLOW);
-        float ly = top + dh + 34;
-        text(c, m.mph ? "mph" : "km/h", dx, ly, 27, TEXT, Paint.Align.LEFT, bold);
-        String src = Float.isNaN(m.kmh) ? "Waiting for GPS or plug" : m.speeding() ? "Over " + m.alertAt
-                : m.source.equals("GPS") ? "from GPS" : m.source.equals("OBD") ? "from car" : "";
-        text(c, src, dx + dw, ly, 20, m.speeding() ? AMBER : DIM, Paint.Align.RIGHT, plain);
-        float gx = wide ? W * 0.5f + 12 : 16, gy = wide ? 142 : ly + 22;
-        float gw = W - gx - 16, gh = H - 72 - gy;
-        float tw = (gw - 10) / 2, th = (gh - 20) / 3;
-        tile(c, "REVS", whole(m.rpm), "rpm", m.rpm >= m.redline ? 2 : 0, gx, gy, tw, th);
-        tile(c, "COOLANT", whole(m.coolant), "°C", m.coolantLevel(), gx + tw + 10, gy, tw, th);
-        tile(c, "BATTERY", tenth(m.volts), "V", m.voltsLevel(), gx, gy + th + 10, tw, th);
-        tile(c, "ENGINE LOAD", whole(m.load), "%", 0, gx + tw + 10, gy + th + 10, tw, th);
+        if (m.hasRevs()) revsAndSpeed(c, wide);
+        else speedOnly(c, wide);
+    }
+
+    private void revsAndSpeed(Canvas c, boolean wide) {
+        revs(c, 16, 44, W - 32, wide ? 104 : 130);
+        float size = wide ? 156 : 200, y1 = wide ? 312 : 404, y2 = wide ? 312 : 592, room = wide ? W * 0.5f - 16 : W - 100;
+        float w = number(c, Integer.toString(Math.round(m.rpm / 10) * 10), 14, y1, size, room - 60, m.rpm >= m.redline ? RED : TEXT);
+        text(c, "rpm", 14 + w + 8, y1, 28, DIM, Paint.Align.LEFT, plain);
+        speed(c, wide ? W * 0.5f + 34 : 14, y2, size);
+        float y = wide ? 338 : 632, h = H - 60 - y - (wide ? 8 : 16), tw = (W - 62) / 4;
+        tile(c, "COOLANT", whole(m.coolant), "°C", m.coolantLevel(), 16, y, tw, h);
+        tile(c, "BATTERY", tenth(m.volts), "V", m.voltsLevel(), 26 + tw, y, tw, h);
+        tile(c, wide ? "ENGINE LOAD" : "LOAD", whole(m.load), "%", 0, 36 + 2 * tw, y, tw, h);
         // Cars of this age often don't report fuel level.
-        if (Float.isNaN(m.fuel) && !Float.isNaN(m.intake))
-            tile(c, "AIR INTAKE", whole(m.intake), "°C", 0, gx, gy + 2 * th + 20, tw, th);
-        else tile(c, "FUEL", whole(m.fuel), "%", m.fuel < 10 ? 1 : 0, gx, gy + 2 * th + 20, tw, th);
-        tile(c, "HEADING", compass(m.heading), "", 0, gx + tw + 10, gy + 2 * th + 20, tw, th);
+        if (Float.isNaN(m.fuel) && !Float.isNaN(m.intake)) tile(c, "AIR IN", whole(m.intake), "°C", 0, 46 + 3 * tw, y, tw, h);
+        else tile(c, "FUEL", whole(m.fuel), "%", m.fuel < 10 ? 1 : 0, 46 + 3 * tw, y, tw, h);
+    }
+
+    /** Without a plug there are no revs to show, so the speed gets the room. */
+    private void speedOnly(Canvas c, boolean wide) {
+        speed(c, 14, wide ? 312 : 420, wide ? 340 : 300);
+        String u = m.mph ? "mi" : "km";
+        if (!wide) {
+            float w = (W - 42) / 2;
+            tile(c, "TRIP", tenth(m.speed((float) m.trip.km)), u, 0, 16, 500, w, 100);
+            tile(c, "HEADING", compass(m.heading), "", 0, 26 + w, 500, w, 100);
+            tile(c, "TIME MOVING", clock((long) m.trip.movingSec), "", 0, 16, 610, w, 100);
+            tile(c, "TOP SPEED", whole(m.speed(m.trip.maxKmh)), m.mph ? "mph" : "km/h", 0, 26 + w, 610, w, 100);
+            return;
+        }
+        float w = (W - 62) / 4, y = 338, h = H - 60 - y - 8;
+        tile(c, "TRIP", tenth(m.speed((float) m.trip.km)), u, 0, 16, y, w, h);
+        tile(c, "TIME MOVING", clock((long) m.trip.movingSec), "", 0, 26 + w, y, w, h);
+        tile(c, "HEADING", compass(m.heading), "", 0, 36 + 2 * w, y, w, h);
+        tile(c, "TOP SPEED", whole(m.speed(m.trip.maxKmh)), m.mph ? "mph" : "km/h", 0, 46 + 3 * w, y, w, h);
+    }
+
+    private void speed(Canvas c, float x, float y, float size) {
+        boolean known = !Float.isNaN(m.kmh);
+        float w = number(c, known ? Integer.toString(Math.round(m.speed(m.kmh))) : "--", x, y, size, W - x - 90,
+                !known ? DIM : m.speeding() ? AMBER : TEXT);
+        text(c, m.mph ? "mph" : "km/h", x + w + 8, y, 28, DIM, Paint.Align.LEFT, plain);
+        if (!known) text(c, "Waiting for GPS", x + w + 8, y - 40, 28, TEXT, Paint.Align.LEFT, plain);
+        else if (m.speeding()) text(c, "over " + m.alertAt, x + w + 8, y - 34, 24, AMBER, Paint.Align.LEFT, bold);
+    }
+
+    /** A big number, shrunk if needed. Returns its width. */
+    private float number(Canvas c, String s, float x, float y, float size, float max, int color) {
+        p.setTypeface(bold);
+        p.setTextSize(size);
+        float w = p.measureText(s);
+        if (w > max) {
+            size *= max / w;
+            w = max;
+        }
+        text(c, s, x, y, size, color, Paint.Align.LEFT, bold);
+        return w;
     }
 
     private void revs(Canvas c, float x, float y, float w, float h) {
-        int max = m.redline + 1000, n = 48;
+        int max = m.redline + 1000, n = 40;
         float step = w / n;
         for (int i = 0; i < n; i++) {
             float at = (i + 0.5f) * max / n;
             boolean red = at >= m.redline, lit = m.rpm >= at;
-            p.setColor(lit ? (red ? RED : at >= m.redline * 0.85f ? AMBER : GLOW) : red ? 0xFF35110E : GHOST);
-            float k = 0.55f + 0.45f * i / n;  // the bar grows taller towards the red line
-            c.drawRect(x + i * step, y + h * (1 - k), x + (i + 1) * step - 3, y + h, p);
+            float k = 0.5f + 0.5f * i / n;  // the bar grows taller towards the red line
+            p.setColor(lit ? (red ? RED : glow) : red ? DARK_RED : UNLIT);
+            c.drawRect(x + i * step, y + h * (1 - k), x + (i + 1) * step - 4, y + h, p);
         }
         for (int k = 0; k * 1000 <= max; k++) {
             float tx = x + w * k * 1000 / max;
-            text(c, Integer.toString(k), tx, y + h + 23, 18, k * 1000 >= m.redline ? RED : DIM,
-                    k == 0 ? Paint.Align.LEFT : k * 1000 == max ? Paint.Align.RIGHT : Paint.Align.CENTER, plain);
+            text(c, Integer.toString(k), tx, y + h + 28, 27, k * 1000 >= m.redline ? RED : TEXT,
+                    k == 0 ? Paint.Align.LEFT : k * 1000 == max ? Paint.Align.RIGHT : Paint.Align.CENTER, bold);
         }
     }
 
     private void radio(Canvas c, boolean wide) {
         fit(c, m.station, 16, 88, 42, 26, W - 32, TEXT, Paint.Align.LEFT, bold);
         fit(c, m.radioOn || m.radioState.length() > 0 ? m.radioState : "Pick a station", 16, 120, 23, 16, W - 32,
-                m.radioState.equals("Playing") ? GLOW : m.radioOn ? AMBER : DIM, Paint.Align.LEFT, plain);
+                m.radioState.equals("Playing") ? glow : m.radioOn ? AMBER : DIM, Paint.Align.LEFT, plain);
         int cols = wide ? 4 : 2, rows = 8 / cols;
         float bottom = H - 60 - 12 - (wide ? 74 : 90), top = 138;
         float w = (W - 32 - 10 * (cols - 1)) / cols, h = (bottom - 12 - top - 10 * (rows - 1)) / rows;
@@ -288,7 +277,7 @@ final class DashView extends View {
             float x = 16 + i % cols * (w + 10), y = top + i / cols * (h + 10);
             button(c, PRESET + i, m.stations[i], x, y, w, h, false);
             if (i != m.preset) continue;
-            p.setColor(m.radioOn ? GLOW : DIM);
+            p.setColor(m.radioOn ? glow : DIM);
             c.drawRect(x + 8, y + h - 9, x + w - 8, y + h - 4, p);
         }
         int n = m.fm ? 3 : 2;
@@ -308,9 +297,9 @@ final class DashView extends View {
             fit(c, m.song, 24, y, 44, 30, W - 48, TEXT, Paint.Align.LEFT, bold);
             fit(c, m.artist, 24, y + 38, 25, 18, W - 48, DIM, Paint.Align.LEFT, plain);
             float by = y + 72;
-            p.setColor(GHOST);
+            p.setColor(UNLIT);
             c.drawRect(24, by, W - 24, by + 10, p);
-            p.setColor(GLOW);
+            p.setColor(glow);
             if (m.songLen > 0) c.drawRect(24, by, 24 + (W - 48) * Math.min(1f, m.songPos / (float) m.songLen), by + 10, p);
             text(c, clock(m.songPos / 1000), 24, by + 36, 20, DIM, Paint.Align.LEFT, plain);
             text(c, clock(m.songLen / 1000), W - 24, by + 36, 20, DIM, Paint.Align.RIGHT, plain);
@@ -329,7 +318,7 @@ final class DashView extends View {
         p.setStyle(Paint.Style.STROKE);
         for (int i = 1; i <= 3; i++) {
             p.setStrokeWidth(i == 3 ? 3 : 1.5f);
-            p.setColor(i == 3 ? 0xFF2F5C55 : 0xFF1C3835);
+            p.setColor(i == 3 ? 0xFF9A9A9A : 0xFF5A5A5A);
             c.drawCircle(cx, cy, rad * i / 3, p);
         }
         c.drawLine(cx - rad, cy, cx + rad, cy, p);
@@ -341,7 +330,7 @@ final class DashView extends View {
         if (m.gReady) {
             // The dot goes where your body is pushed. The outer ring is 0.9 g.
             float k = rad / 0.9f * (g > 0.9f ? 0.9f / g : 1);
-            p.setColor(GLOW);
+            p.setColor(glow);
             c.drawCircle(cx - m.gRight * k, cy + m.gForward * k, 15, p);
         }
         float x = wide ? 430 : 16, y = wide ? 54 : 476, w = wide ? W - 446 : (W - 42) / 2, h = wide ? 92 : 100;
@@ -400,9 +389,9 @@ final class DashView extends View {
     }
 
     private void menu(Canvas c, boolean wide) {
-        int cols = wide ? 4 : 2, rows = wide ? 3 : 6;
+        int cols = wide ? 5 : 2, rows = wide ? 3 : 7;
         float top = 50, w = (W - 32 - 10 * (cols - 1)) / cols, h = (H - 72 - top - 10 * (rows - 1)) / rows;
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 13; i++) {
             float x = 16 + i % cols * (w + 10), y = top + i / cols * (h + 10);
             String a, b;
             switch (i) {
@@ -411,15 +400,16 @@ final class DashView extends View {
                 case 2: a = "SPEED IN"; b = m.mph ? "mph" : "km/h"; break;
                 case 3: a = "RED LINE"; b = m.redline + " rpm"; break;
                 case 4: a = "SPEED ALERT"; b = m.alertAt == 0 ? "Off" : m.alertAt + (m.mph ? " mph" : " km/h"); break;
-                case 5: a = "SCREEN"; b = m.night ? "Night" : "Day"; break;
+                case 5: a = "COLOURS"; b = m.look == 0 ? "Amber" : m.look == 1 ? "White" : "Night"; break;
                 case 6: a = "PHONE MOUNT"; b = m.mount; break;
                 case 7: a = "OTHER APPS"; b = "Open"; break;
                 case 8: a = "UPDATE, NOW " + m.version; b = m.update; break;
                 case 9: a = "WI-FI"; b = m.wifi; break;
                 case 10: a = "BLUETOOTH DATA"; b = m.phone; break;
+                case 12: a = "SHIFT LIGHT"; b = m.shiftAt == 0 ? "Off" : m.shiftAt + " rpm"; break;
                 default: a = "START-UP SCREEN"; b = m.home ? "Dash" : "Set to Dash";
             }
-            box(c, x, y, w, h, pressed == PLUG + i ? 0xFF24413D : 0xFF152927);
+            box(c, x, y, w, h, pressed == PLUG + i ? KEY_DOWN : KEY);
             fit(c, a, x + 14, y + 30, 17, 13, w - 24, DIM, Paint.Align.LEFT, plain);
             fit(c, b, x + 14, y + h - 20, 32, 16, w - 24, (i == 8 && m.updateReady) || (i == 11 && !m.home) ? AMBER : TEXT, Paint.Align.LEFT, bold);
             hit(PLUG + i, x, y, w, h);
