@@ -25,12 +25,12 @@ import java.util.Locale;
 final class DashView extends View {
     interface Actions { void tap(int id); }
 
-    static final int NAV = 0, TABS = 5;
+    static final int NAV = 0, TABS = 4;
     static final int CODES_READ = 22, CODES_CLEAR = 23, OLDER = 25, NEWER = 26, MAP = 27, DELETE = 28, RESCAN = 29,
             PREV = 30, PLAY = 31, NEXT = 32, SHUFFLE = 33, SONGS = 34, PHONE_PLAY = 35, MUSIC_FROM = 36, NOTE = 37,
             PLUG = 40, DEMO = 41, UNITS = 42, REDLINE = 43, ALERT = 44, NIGHT = 45, MOUNT = 46, APPS = 47, UPDATE = 48, WIFI = 49,
-            PHONE = 50, HOME = 51, SHIFT = 52, ENGINE = 53, STYLE = 54, CHECK = 55, PRESET = 60, RADIO_PLAY = 70, FIND = 71, FM = 72, LOOK = 80, FAULT = 100;
-    private static final String[] NAMES = {"Drive", "Radio", "Music", "Drives", "Menu"};
+            PHONE = 50, HOME = 51, SHIFT = 52, ENGINE = 53, STYLE = 54, CHECK = 55, LOOK = 80, FAULT = 100;
+    private static final String[] NAMES = {"Drive", "Music", "Drives", "Menu"};
     private static final int AMBER = 0xFFFFA800, ON_AMBER = 0xFF140D06, RED = 0xFFFF4030, DEEP_RED = 0xFFC41E10;
 
     // These come from the style, and change between day and night.
@@ -102,7 +102,6 @@ final class DashView extends View {
         if (m.flash && m.page == Model.DRIVE) shiftUp(c);
         else {
             switch (m.page) {
-                case Model.RADIO: radio(c); break;
                 case Model.MUSIC: music(c); break;
                 case Model.DRIVES: drives(c); break;
                 case Model.MENU: menu(c); break;
@@ -257,7 +256,7 @@ final class DashView extends View {
                 c.drawRoundRect(r, style.corner, style.corner, p);
             }
             int color = on && skin != Style.BUBBLE ? onAccent : text;
-            int icon = new int[]{Icons.DIAL, Icons.RADIO, Icons.NOTE, Icons.ROUTE, Icons.MENU}[i];
+            int icon = new int[]{Icons.DIAL, Icons.NOTE, Icons.ROUTE, Icons.MENU}[i];
             icons.draw(c, icon, x + w / 2, y + h / 2 - 11, 32, color);
             text(c, NAMES[i], x + w / 2, y + h / 2 + (skin == Style.BUBBLE ? 33 : 27), 18, color, Paint.Align.CENTER, bold);
             if (i == Model.MENU && m.updateReady) {
@@ -411,8 +410,8 @@ final class DashView extends View {
         if (which == 2) {
             int from = m.source();
             icons.draw(c, playIcon(from), x, y - rad * 0.22f, rad * 0.62f, main);
-            fit(c, from == Model.FROM_HERE ? m.song : from == Model.FROM_PHONE ? m.phoneSong : m.station, x, y + rad * 0.36f, 25, 17, rad * 1.72f, main, Paint.Align.CENTER, bold);
-            hit(playId(from), x - rad, y - rad, 2 * rad, 2 * rad);
+            fit(c, from == Model.FROM_PHONE ? m.phoneSong : m.songCount == 0 ? "Music" : m.song, x, y + rad * 0.36f, 25, 17, rad * 1.72f, main, Paint.Align.CENTER, bold);
+            hit(playId(m), x - rad, y - rad, 2 * rad, 2 * rad);
             return;
         }
         String value, name;
@@ -635,26 +634,27 @@ final class DashView extends View {
             return;
         }
         int from = m.source();
-        boolean radio = from == Model.FROM_RADIO, here = from == Model.FROM_HERE;
+        boolean here = from == Model.FROM_HERE, none = here && m.songCount == 0;
         card(c, x, y, w, h);
         boolean tall = wide && h > 100;
         float size = Math.min(64, h - 28), bx = x + w - size / 2 - 14, by = tall ? y + h - size / 2 - 12 : y + h / 2;
         float room = tall ? w - 32 : w - size - 40;
-        left(c, here ? "Music" : radio ? "Radio" : "Your phone", x + 16, y + 34, 20, room, inkSoft, plain);
-        left(c, here ? m.song : radio ? m.station : m.phoneSong, x + 16, y + 62, 24, room, ink, bold);
-        if (h > 100 && (!radio || m.radioOn || m.radioState.length() > 0))
-            left(c, here ? m.artist : radio ? m.radioState : m.phoneArtist, x + 16, tall ? y + h - 20 : y + 88, 18, w - size - 46, inkSoft, plain);
+        left(c, here ? "Music" : "Your phone", x + 16, y + 34, 20, room, inkSoft, plain);
+        left(c, none ? "Nothing playing" : here ? m.song : m.phoneSong, x + 16, y + 62, 24, room, ink, bold);
+        if (h > 100 && !none)
+            left(c, here ? m.artist : m.phoneArtist, x + 16, tall ? y + h - 20 : y + 88, 18, w - size - 46, inkSoft, plain);
         p.setColor(accent);
         c.drawCircle(bx, by, size / 2, p);
         icons.draw(c, playIcon(from), bx, by, size * 0.5f, onAccent);
-        hit(playId(from), x, y, w, h);
+        hit(playId(m), x, y, w, h);
     }
 
     private int playIcon(int from) {
-        return from == Model.FROM_RADIO ? m.radioOn ? Icons.STOP : Icons.PLAY : (from == Model.FROM_HERE ? m.playing : m.phoneOn) ? Icons.PAUSE : Icons.PLAY;
+        return (from == Model.FROM_HERE ? m.playing : m.phoneOn) ? Icons.PAUSE : Icons.PLAY;
     }
 
-    static int playId(int from) { return from == Model.FROM_RADIO ? RADIO_PLAY : from == Model.FROM_HERE ? PLAY : PHONE_PLAY; }
+    /** With nothing to play, it opens the Music screen, which says how to add songs. */
+    static int playId(Model m) { return m.source() == Model.FROM_PHONE ? PHONE_PLAY : m.songCount > 0 ? PLAY : Model.MUSIC; }
 
     /** Who it's from and how it starts. It goes away by itself, or with a tap. */
     private void message(Canvas c, float x, float y, float w, float h) {
@@ -715,32 +715,7 @@ final class DashView extends View {
         c.drawBitmap(arrow, null, r, tinted);
     }
 
-    // Radio and music
-
-    private void radio(Canvas c) {
-        float w = x1 - x0, h = wide ? 104 : 120;
-        block(c, x0, y0, w, h, accent, accent);
-        float rad = h / 2 - 16, bx = x1 - rad - 16, by = y0 + h / 2;
-        left(c, m.station, x0 + 20, by, 42, w - 2 * rad - 60, onAccent, bold);
-        left(c, m.radioState.length() > 0 ? m.radioState : "Tap a station", x0 + 20, by + 32, 22, w - 2 * rad - 60, onAccent, plain);
-        if (style.kind == Style.BLOCKS && skin == Style.FLAT) {
-            p.setColor(onAccent);
-            for (int i = 0; i * 12 < w - 12; i++) c.drawRect(x0 + i * 12, y0 + (i % 2) * 8, x0 + i * 12 + 12, y0 + (i % 2) * 8 + 8, p);
-        }
-        p.setColor(onAccent);
-        c.drawCircle(bx, by, rad, p);
-        icons.draw(c, m.radioOn ? Icons.STOP : Icons.PLAY, bx, by, rad, accent);
-        hit(RADIO_PLAY, x0, y0, w, h);
-
-        int cols = wide ? 4 : 2, rows = 8 / cols;
-        float foot = wide ? 72 : 78, top = y0 + h + 12, bottom = y1 - foot;
-        float bw = (w - 12 * (cols - 1)) / cols, bh = (bottom - 12 - top - 12 * (rows - 1)) / rows;
-        for (int i = 0; i < m.stations.length; i++)
-            button(c, PRESET + i, -1, m.stations[i], x0 + i % cols * (bw + 12), top + i / cols * (bh + 12), bw, bh, m.radioOn && i == m.preset);
-        float fw = m.fm ? (w - 12) / 2 : w;
-        button(c, FIND, Icons.SEARCH, "Find a station", x0, bottom, fw, foot, false);
-        if (m.fm) button(c, FM, Icons.RADIO, "FM radio", x0 + fw + 12, bottom, fw, foot, false);
-    }
+    // Music
 
     private void music(Canvas c) {
         float w = x1 - x0;

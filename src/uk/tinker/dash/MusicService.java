@@ -16,7 +16,6 @@ public final class MusicService extends Service {
     private final BroadcastReceiver unplugged = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             Player.get(c).pause();
-            Radio.get(c).stop();
         }
     };
 

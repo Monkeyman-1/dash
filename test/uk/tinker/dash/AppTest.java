@@ -51,7 +51,7 @@ public class AppTest {
                 a.run();
                 v.draw(new Canvas(Bitmap.createBitmap(800, 480, Bitmap.Config.ARGB_8888)));
             }
-            for (int id = 20; id <= DashView.FM; id++) {
+            for (int id = 20; id <= DashView.CHECK; id++) {
                 if (id == DashView.DEMO) continue;
                 a.tap(id);
                 a.run();

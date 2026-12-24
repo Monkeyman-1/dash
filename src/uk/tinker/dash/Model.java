@@ -5,7 +5,7 @@ import java.util.List;
 
 /** Everything one screen refresh needs. Plain Java. NaN means "not known". */
 final class Model {
-    static final int DRIVE = 0, RADIO = 1, MUSIC = 2, DRIVES = 3, MENU = 4, ENGINE = 5, STYLE = 6, FAULT = 7, CHECK = 8;
+    static final int DRIVE = 0, MUSIC = 1, DRIVES = 2, MENU = 3, ENGINE = 4, STYLE = 5, FAULT = 6, CHECK = 7;
     int page;
     boolean demo, mph = true;
     /** hasPlug: one has been chosen, connected or not. */
@@ -53,16 +53,12 @@ final class Model {
     String update = "", version = "";
     boolean updateReady, home;
     String wifi = "", phone = "";
-    String station = "", radioState = "";
-    String[] stations = {};
-    int preset = -1;
-    boolean radioOn, fm;
 
-    static final int FROM_RADIO = 0, FROM_HERE = 1, FROM_PHONE = 2;
+    static final int FROM_HERE = 1, FROM_PHONE = 2;
 
     /** Where the sound is coming from, or would if play was pressed on the Drive screen. */
     int source() {
-        return playing ? FROM_HERE : radioOn ? FROM_RADIO : linked && phoneSong.length() > 0 ? FROM_PHONE : FROM_RADIO;
+        return !playing && linked && phoneSong.length() > 0 ? FROM_PHONE : FROM_HERE;
     }
 
     float speed(float k) { return mph ? k * 0.621371f : k; }

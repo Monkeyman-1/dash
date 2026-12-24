@@ -7,8 +7,8 @@ import android.graphics.RectF;
 
 /** Small pictures, drawn on a 24 by 24 grid centred on nought. */
 final class Icons {
-    static final int DIAL = 0, RADIO = 1, NOTE = 2, ROUTE = 3, MENU = 4, DOWN = 5, APPS = 6, HALF = 7, PHONE = 8, WARN = 9, WIFI = 10,
-            LINK = 11, HOME = 12, PLUG = 13, PLAY = 14, PAUSE = 15, STOP = 16, BACK = 17, NEXT = 18, SEARCH = 19, MIX = 20, LIST = 21, PIN = 22, BRUSH = 23, TICK = 24, LEFT = 25, RIGHT = 26, AHEAD = 27, TALK = 28, CALL = 29;
+    static final int DIAL = 0, NOTE = 2, ROUTE = 3, MENU = 4, DOWN = 5, APPS = 6, HALF = 7, PHONE = 8, WARN = 9, WIFI = 10,
+            LINK = 11, HOME = 12, PLUG = 13, PLAY = 14, PAUSE = 15, BACK = 17, NEXT = 18, SEARCH = 19, MIX = 20, LIST = 21, PIN = 22, BRUSH = 23, TICK = 24, LEFT = 25, RIGHT = 26, AHEAD = 27, TALK = 28, CALL = 29;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private final Path path = new Path();
@@ -28,13 +28,6 @@ final class Icons {
                 arc(0, 1, 9.5f, 140, 260);
                 line(0, 1, 4.5f, -4);
                 dot(0, 1, 2);
-                break;
-            case RADIO:
-                box(-10, -4, 10, 9, false);
-                line(-6, -4, 6, -10);
-                ring(-4, 2.5f, 2.6f);
-                line(3.5f, 0.5f, 6.5f, 0.5f);
-                line(3.5f, 4.5f, 6.5f, 4.5f);
                 break;
             case NOTE:
                 dot(-5, 7, 3.2f);
@@ -112,7 +105,6 @@ final class Icons {
                 box(-7, -9, -2, 9, true);
                 box(2, -9, 7, 9, true);
                 break;
-            case STOP: box(-8, -8, 8, 8, true); break;
             case BACK:
                 triangle(8, -6);
                 box(-9, -8, -6, 8, true);

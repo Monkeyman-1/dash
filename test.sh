@@ -23,7 +23,7 @@ P
 CP="$T/classes:$T/link:$T/extra:libs/conscrypt-2.5.3.jar:$(cat $T/cp.txt):$ANDROID19"
 "$JAVA8/javac" -encoding UTF-8 -nowarn -d $T/classes -cp "$CP" src/uk/tinker/dash/*.java \
     build/gen/uk/tinker/dash/R.java test/uk/tinker/dash/*.java test/uk/tinker/dashlink/*.java
-[ $# -gt 0 ] || set -- CoreTest HealthTest DriveTest ShellTest AppTest UpdaterTest WifiTest RadioTest LinkTest ReaderTest
+[ $# -gt 0 ] || set -- CoreTest HealthTest DriveTest ShellTest AppTest UpdaterTest WifiTest PhoneTest LinkTest ReaderTest
 class() { case $1 in ReaderTest) echo uk.tinker.dashlink.$1;; *) echo uk.tinker.dash.$1;; esac; }
 for t; do
     ( "$JAVA8/java" -Dfile.encoding=UTF-8 -Drobolectric.offline=true -Drobolectric.dependency.dir=$T/deps \
